@@ -1,0 +1,274 @@
+/* Design tokens of dashboard v2 (prototype v4a, owner approval 2026-11-19; README-v4 and
+   docs/design/report-design.md rev 3). Light is the base set; a dark set of every colour token follows
+   it. The only file that may contain colour literals.
+
+   Theme: `<html data-theme="light|dark">` is the user's choice. Without the attribute the dark set
+   follows `prefers-color-scheme`. Print is always light. The two dark blocks hold the same
+   declarations (a test checks it). Dark keeps the meaning of every colour (positive, negative,
+   caution, accent) with lighter shades: text 4.5:1 and chart lines and controls 3:1 (a test checks it).
+
+   Shape rule: panels and the analysis bar 8 px | inputs, buttons, nav items, segmented control
+   and type badge 6 px | segmented inner items 4 px | chart marks 2 px | switch track and thumb
+   fully round | everything else square. One 1 px border per box, no shadow.
+   Type (IBM Plex Sans, tabular lining numerals): 14 captions and table headers | 15 body and
+   tables | 16 sub-heads | 18 panel titles | 22 key figures | 26 page title. Nothing under 14 px. */
+
+:root {
+  color-scheme: light;
+  /* surfaces: one cool grey family */
+  --page: #F4F6FA;
+  --surface: #FFFFFF;
+  --soft: #F7F8FB;
+  --sunk: #F4F6FA;
+  --line: #DDE2EC;
+  --grid: #EBEEF4;
+  --rule: #0E1430;
+  --control-line: #7A839E;
+  --axis: #7A839E;
+  --mark-ns: #C3CAD9;
+  /* text */
+  --ink: #0E1430;
+  --ink-2: #4A5470;
+  --ink-3: #5A6482;
+  /* one accent family: teal on light surfaces, cyan only on the navy rail */
+  --accent: #0B7285;
+  --accent-hover: #095F6F;
+  --accent-50: #EDF6F8;
+  --on-accent: #FFFFFF;
+  --selection: #BFE3EA;
+  /* sign and evidence: red and green only for signed returns, alpha, Sharpe, drawdown and
+     return contributions; betas stay ink (owner, 2026-11-19). The word is always present. */
+  --pos: #007862;
+  --neg: #C23345;
+  --neg-50: #FBE9EC;
+  --pos-t: #9ECCC3;
+  --neg-t: #E8B1B8;
+  --caution: #8A5A00;
+  --caution-50: #FFF5E0;
+  /* navy rail: the sidebar and the phone top bar */
+  --rail: #141A33;
+  --rail-text: #FFFFFF;
+  --rail-2: #A9B3D1;
+  --rail-hover: #1F2747;
+  --rail-line: #2A3358;
+  --rail-track: #6B759A;
+  --rail-cyan: #3CC8E8;
+  --rail-cyan-hover: #6FD8F0;
+  --scrim: rgb(8 12 26 / 0.5);
+  /* text fields on the rail */
+  --rail-field: #FFFFFF;
+  --rail-field-text: #141A33;
+  --rail-field-line: #FFFFFF;
+  /* factor identity, in the factor charts only */
+  --f1: #0E1430; /* Mkt-RF */
+  --f2: #066E33; /* SMB */
+  --f3: #C25078; /* HML */
+  --f4: #1995BA; /* RMW */
+  --f5: #A18A21; /* CMA */
+  --f6: #7048B8; /* Mom (FF6) */
+  /* asset-class identity, in the portfolio composer only: its own palette, apart from the factor
+     colours above. Every class is also named in text, so colour never carries the meaning alone. */
+  --ac-equities: #2B4FA3;
+  --ac-fixed: #1F8A7A;
+  --ac-alts: #8A4FB0;
+  --ac-real: #C4572B;
+  --ac-comm: #A8780A;
+  --ac-cash: #6B7A99;
+  --ac-other: #7A5C4B;
+  /* tail risk method identity, in the tail risk panel only: Historical and Forecast. Neither is the
+     sign pair or the factor set; both bars are also named in the legend and the tooltip. */
+  --m-hist: #2B54B8;
+  --m-fc: #C27A00;
+  /* names kept from rev 2 so the panel stylesheets read the new values */
+  --border: var(--line);
+  --focus: var(--accent);
+  --ink-faded: var(--ink-2);
+  /* type */
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fs-cap: 14px;
+  --fs-body: 15px;
+  --fs-sub: 16px;
+  --fs-panel: 18px;
+  --fs-kpi: 22px;
+  --fs-title: 26px;
+  --fs-1: var(--fs-cap);
+  --fs-2: var(--fs-body);
+  --fs-3: var(--fs-panel);
+  --fs-4: var(--fs-kpi);
+  --fs-5: var(--fs-title);
+  /* shape */
+  --r-panel: 8px;
+  --r-control: 6px;
+  --r-inner: 4px;
+  --r-mark: 2px;
+  --r-round: 999px;
+  /* space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --gap: 16px;
+  --pad-x: 20px;
+  --pad-y: 16px;
+  --side-w: clamp(300px, 22vw, 320px);
+  --page-x: 24px;
+  --canvas-max: 1680px;
+  --row-h: 36px;
+  --row: 44px;
+  --label-w: 176px;
+  --num-w: 92px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --stagger: 60ms;
+}
+
+/* dark, chosen with the switch. Screen only: print stays light. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    /* surfaces */
+    --page: #0D1221;
+    --surface: #151B2E;
+    --soft: #1A2138;
+    --sunk: #0F1527;
+    --line: #2B3554;
+    --grid: #232C47;
+    --rule: #E8ECF7;
+    --control-line: #8089A8;
+    --axis: #8A94B2;
+    --mark-ns: #3E4868;
+    /* text */
+    --ink: #E8ECF7;
+    --ink-2: #B4BDD6;
+    --ink-3: #9BA5C2;
+    /* accent: the cyan of the rail, lit for dark surfaces */
+    --accent: #3CC8E8;
+    --accent-hover: #6FD8F0;
+    --accent-50: #12303B;
+    --on-accent: #0A1020;
+    --selection: #1D4D5B;
+    /* sign and evidence */
+    --pos: #3FCBA6;
+    --neg: #FF7D8F;
+    --neg-50: #3A1B27;
+    --pos-t: #1F6254;
+    --neg-t: #75313F;
+    --caution: #E8B24B;
+    --caution-50: #3A2E12;
+    /* navy rail, one step deeper than the page */
+    --rail: #080C1A;
+    --rail-text: #FFFFFF;
+    --rail-2: #A9B3D1;
+    --rail-hover: #161D3A;
+    --rail-line: #252E52;
+    --rail-track: #6B759A;
+    --rail-cyan: #3CC8E8;
+    --rail-cyan-hover: #6FD8F0;
+    --scrim: rgb(0 0 0 / 0.6);
+    --rail-field: #1B2342;
+    --rail-field-text: #F2F5FC;
+    --rail-field-line: #6B759A;
+    /* factor identity */
+    --f1: #DCE2F4; /* Mkt-RF */
+    --f2: #4CC47C; /* SMB */
+    --f3: #F08AB2; /* HML */
+    --f4: #4DB9E3; /* RMW */
+    --f5: #D8C14B; /* CMA */
+    --f6: #AB8DF2; /* Mom (FF6) */
+    /* asset-class identity */
+    --ac-equities: #7096EA;
+    --ac-fixed: #3FC0AA;
+    --ac-alts: #B88BDE;
+    --ac-real: #EA8650;
+    --ac-comm: #D6A33C;
+    --ac-cash: #909DBA;
+    --ac-other: #B38F7B;
+    /* tail risk method identity */
+    --m-hist: #6F9BF5;
+    --m-fc: #F2A93B;
+  }
+}
+
+/* dark, no choice made: follows the system. Screen only too. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    /* surfaces */
+    --page: #0D1221;
+    --surface: #151B2E;
+    --soft: #1A2138;
+    --sunk: #0F1527;
+    --line: #2B3554;
+    --grid: #232C47;
+    --rule: #E8ECF7;
+    --control-line: #8089A8;
+    --axis: #8A94B2;
+    --mark-ns: #3E4868;
+    /* text */
+    --ink: #E8ECF7;
+    --ink-2: #B4BDD6;
+    --ink-3: #9BA5C2;
+    /* accent: the cyan of the rail, lit for dark surfaces */
+    --accent: #3CC8E8;
+    --accent-hover: #6FD8F0;
+    --accent-50: #12303B;
+    --on-accent: #0A1020;
+    --selection: #1D4D5B;
+    /* sign and evidence */
+    --pos: #3FCBA6;
+    --neg: #FF7D8F;
+    --neg-50: #3A1B27;
+    --pos-t: #1F6254;
+    --neg-t: #75313F;
+    --caution: #E8B24B;
+    --caution-50: #3A2E12;
+    /* navy rail, one step deeper than the page */
+    --rail: #080C1A;
+    --rail-text: #FFFFFF;
+    --rail-2: #A9B3D1;
+    --rail-hover: #161D3A;
+    --rail-line: #252E52;
+    --rail-track: #6B759A;
+    --rail-cyan: #3CC8E8;
+    --rail-cyan-hover: #6FD8F0;
+    --scrim: rgb(0 0 0 / 0.6);
+    --rail-field: #1B2342;
+    --rail-field-text: #F2F5FC;
+    --rail-field-line: #6B759A;
+    /* factor identity */
+    --f1: #DCE2F4; /* Mkt-RF */
+    --f2: #4CC47C; /* SMB */
+    --f3: #F08AB2; /* HML */
+    --f4: #4DB9E3; /* RMW */
+    --f5: #D8C14B; /* CMA */
+    --f6: #AB8DF2; /* Mom (FF6) */
+    /* asset-class identity */
+    --ac-equities: #7096EA;
+    --ac-fixed: #3FC0AA;
+    --ac-alts: #B88BDE;
+    --ac-real: #EA8650;
+    --ac-comm: #D6A33C;
+    --ac-cash: #909DBA;
+    --ac-other: #B38F7B;
+    /* tail risk method identity */
+    --m-hist: #6F9BF5;
+    --m-fc: #F2A93B;
+  }
+}
+
+@media (max-width: 899px) {
+  :root { --page-x: 16px; }
+}
+
+@media (max-width: 719px) {
+  :root { --fs-title: 22px; --pad-x: 14px; --pad-y: 14px; --gap: 12px; }
+}
+
+/* print: a white page and the narrower label columns of A4 */
+@media print {
+  :root { --page: #FFFFFF; --label-w: 132px; --num-w: 72px; }
+}
