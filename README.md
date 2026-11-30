@@ -35,7 +35,7 @@ You need [uv](https://docs.astral.sh/uv/) (it installs Python for you). The inte
 needs Node 26+ with npm 12+, to build the page once.
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/adityadhikale/india-factor-desk.git
 cd india-factor-desk
 uv sync                # Python and every dependency, pinned
 uv run poe setup       # once: build the dashboard page

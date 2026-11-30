@@ -20,7 +20,7 @@ factordesk works on Windows, macOS and Linux. You only need
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and git.
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/adityadhikale/india-factor-desk.git
 cd factordesk
 uv sync
 uv run factordesk --help
