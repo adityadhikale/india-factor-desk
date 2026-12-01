@@ -69,8 +69,9 @@ Decisions made with the user:
 - uv 0.13.10 (installed with `pip install --user uv`; call it as `python -m uv` until its folder is on PATH).
 - `uv sync --locked`: OK. `pytest`: **1708 passed**, 229 deselected (live/slow), 3 min 24 s.
   `ruff check` and `ruff format --check`: clean. `pyright` strict: 0 errors.
-- Frontend checks **not run**: Node is v24.22.1 and `frontend/package.json` needs Node >= 26 and npm >= 12.
-  Upgrade Node before Phase 6.
+- Frontend: Node upgraded to v26.12.1 / npm 12.1.0 (winget `OpenJS.NodeJS`). `npm ci`, `typecheck`,
+  `lint`: clean. `vitest`: **1120 passed** in 76 files. `build`: OK. (`npm audit` reports advisories in
+  dev dependencies; left alone, since `npm audit fix` would change the lock file.)
 
 ### Phase 0 findings: IIMA file format (pinned 2026-12-01 from release `2025-12`)
 Checked against the real files (kept outside the repo; no data committed).
