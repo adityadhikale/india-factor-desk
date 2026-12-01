@@ -29,7 +29,14 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from factordesk.analytics.models import MODEL_LABELS, MODEL_ORDER, MODELS, ModelName, model_codes
+from factordesk.analytics.models import (
+    ALL_MODEL_ORDER,
+    MODEL_LABELS,
+    MODELS,
+    ModelName,
+    model_codes,
+    strip_models,
+)
 from factordesk.analytics.regression import (
     Tag,
     alpha_tag,
@@ -98,7 +105,7 @@ def _check_models(models: Sequence[str]) -> tuple[ModelName, ...]:
     out: list[ModelName] = []
     for m in models:
         if m not in MODELS:
-            raise ValueError(f"unknown factor model {m!r}; known: {', '.join(MODEL_ORDER)}")
+            raise ValueError(f"unknown factor model {m!r}; known: {', '.join(ALL_MODEL_ORDER)}")
         if m in out:
             raise ValueError(f"model {m!r} is listed twice")
         out.append(m)
@@ -111,20 +118,22 @@ def compare_models(
     sample: AnalysisSample,
     periods: int | None = None,
     *,
-    models: Sequence[str] = MODEL_ORDER,
+    models: Sequence[str] | None = None,
     small_sample: bool = False,
 ) -> ModelComparison:
     """Alpha, its HAC t-statistic, R² and adjusted R² of each model on the same rows.
 
-    ``models`` defaults to CAPM, FF3, FF5 and FF6; FF6 needs a sample built on the FF6 factor
-    frame (``data.french.load_ff6``), else ``ValueError``. ``periods`` defaults to the sample's
-    own (252 daily, 12 monthly) and any other value raises (``regression.resolve_periods``).
+    ``models`` defaults to the strip models of the sample's layout (``models.strip_models``: CAPM,
+    FF3, FF5 and FF6 for the Ken French sets; CAPM, FF3 and Carhart for India); a model with
+    momentum needs a sample built on a frame with ``Mom``, else ``ValueError``. ``periods``
+    defaults to the sample's own (252 daily, 12 monthly) and any other value raises
+    (``regression.resolve_periods``).
     Raises ``DegenerateInputError`` when a model's design is singular, and ``ValueError`` when
     there are no more common rows than the largest model has parameters. ``small_sample``
     (monthly subjects) selects the corrected covariance and Student-t inference of ``ols_hac``.
     """
     periods = resolve_periods(sample, periods)
-    names = _check_models(models)
+    names = _check_models(strip_models(sample) if models is None else models)
     union: list[str] = []
     for m in names:
         union.extend(c for c in model_codes(m) if c not in union)

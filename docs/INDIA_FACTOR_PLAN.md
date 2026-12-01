@@ -125,6 +125,24 @@ Create a **factor-set registry** so every place that hardcodes five factors asks
   "needs-base-factors" hooks; `alpha_strip` hook (`section_hooks/alpha_strip.py:52`) works for any set with mom.
 - **Exit check:** full existing suite green with no fixture changes (golden `ticker_report.json` identical).
 
+**Phase 1 done (2026-12-01).** What landed:
+- `factor_sets.py`: `FactorLayout` (FF5, FF3) and `FactorSetSpec` (us, europe, india); `layout_of_columns`,
+  `layout_of_codes`, `factor_set_spec`.
+- `analytics/sample.py`: the frame's layout decides the base codes; `AnalysisSample.base_codes`.
+- `analytics/models.py`: `carhart`, `strip_models(sample)`, `available_models(sample)`;
+  `compare_models` defaults to the layout's strip models.
+- k-generic: `kalman.py`, `residual.py`, `residual_stability.py`, Kalman hook and Kalman section validator
+  (accepts the FF5 or FF3 factor names). Shrunk-beta hook returns `None` for a non-FF5 sample.
+- Schema: `AlphaStripRow.model` gained `carhart` (additive; OpenAPI and `types.gen.ts` regenerated).
+- Tests: `tests/test_india_layout.py` (24 tests: registry, layout detection, India sample, Carhart beta
+  recovery and statsmodels HAC equality, India alpha strip, Kalman with 3 and 4 factors, split-half alpha).
+  Backend 1732 passed; frontend 1120 passed; ruff and pyright clean; golden fixture unchanged.
+
+**Moved to Phase 4** (they change the API surface and only matter once India is wired): the API's
+`FactorSet` Literal (`india`), `FactorModel` (`ff3`, `carhart`), the report's `model` / `factor_set` fields,
+`AlphaStrip.model` / `MODEL_NOTES["carhart"]`, the hook registry's model gating (`FF5_ONLY` → "base model of
+the set"), and `HookSpec` factor-set dimension.
+
 ## Phase 2: IIMA factor loader
 - New `backend/factordesk/data/iima.py`, modelled on `data/french.py` (same pattern: pure parser +
   cached loader with injected clock, fetcher and data dir; atomic parquet + json cache under

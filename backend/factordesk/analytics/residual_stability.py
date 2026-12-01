@@ -35,7 +35,6 @@ from factordesk.analytics.regression import (
 from factordesk.analytics.rolling import RollingBetas
 from factordesk.analytics.sample import (
     DISPLAY_NAMES,
-    FACTOR_CODES,
     AnalysisSample,
     DegenerateInputError,
 )
@@ -201,7 +200,7 @@ def split_half_alpha(sample: AnalysisSample) -> SplitHalfResult:
     test at the nominal 5% level.
     """
     y = sample.xret.to_numpy(dtype=np.float64)
-    f = sample.factors.loc[:, list(FACTOR_CODES)].to_numpy(dtype=np.float64)
+    f = sample.factors.loc[:, list(sample.base_codes)].to_numpy(dtype=np.float64)
     n = len(y)
     n1 = n // 2
     idx = sample.xret.index
@@ -223,7 +222,7 @@ def split_half_alpha(sample: AnalysisSample) -> SplitHalfResult:
         )
     g = (np.arange(n) >= n1).astype(np.float64)
     design = np.column_stack([f, g, f * g[:, None]])
-    names = tuple(DISPLAY_NAMES[c] for c in FACTOR_CODES)
+    names = tuple(DISPLAY_NAMES[c] for c in sample.base_codes)
     try:
         fit = ols_hac(
             y,

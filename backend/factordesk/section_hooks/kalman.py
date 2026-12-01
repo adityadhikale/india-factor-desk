@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -77,8 +78,8 @@ def _round(values: FloatArray) -> list[float | None]:
     return [None if math.isnan(v) else float(f"{v:.{SIG_DIGITS}g}") for v in values.tolist()]
 
 
-def _by_factor(matrix: FloatArray) -> dict[str, list[float | None]]:
-    return {DISPLAY_NAMES[code]: _round(matrix[:, k]) for k, code in enumerate(FACTOR_CODES)}
+def _by_factor(matrix: FloatArray, codes: Sequence[str]) -> dict[str, list[float | None]]:
+    return {DISPLAY_NAMES[code]: _round(matrix[:, k]) for k, code in enumerate(codes)}
 
 
 def _labels(gate_fired: bool) -> list[KalmanLabelKey]:
@@ -134,8 +135,13 @@ def section_from_result(
     info: SampleInfo,
     *,
     gate_fired: bool,
+    codes: Sequence[str] = FACTOR_CODES,
 ) -> KalmanBetaSeries:
-    """The section model of a ``KalmanResult`` on the sample dates (pure)."""
+    """The section model of a ``KalmanResult`` on the sample dates (pure).
+
+    ``codes`` are the factor codes of the result's beta columns, in order (the sample's base
+    codes: the five Ken French factors, or India's three).
+    """
     if result.status != "ok":
         code = result.reason or ""
         template = _NOT_OK_REASONS.get(code, "{code}")
@@ -166,7 +172,7 @@ def section_from_result(
             band_low=_sig(result.band_low[last, k]),
             band_high=_sig(result.band_high[last, k]),
         )
-        for k, code in enumerate(FACTOR_CODES)
+        for k, code in enumerate(codes)
     }
     return KalmanBetaSeries(
         status="ok",
@@ -179,9 +185,9 @@ def section_from_result(
         reestimate_every=REESTIMATE_EVERY,
         dates=stamps,
         alpha=_round(result.alpha),
-        betas=_by_factor(result.betas),
-        band_low=_by_factor(result.band_low),
-        band_high=_by_factor(result.band_high),
+        betas=_by_factor(result.betas, codes),
+        band_low=_by_factor(result.band_low, codes),
+        band_high=_by_factor(result.band_high, codes),
         vintage_index=[None if v < 0 else int(v) for v in result.vintage_index.tolist()],
         vintages=vintages,
         latest=latest,
@@ -194,7 +200,7 @@ def build_kalman_betas(ctx: SectionContext) -> KalmanBetaSeries | None:
     """The Kalman betas of the analysis sample (``None`` is never returned once built)."""
     sample = ctx.sample
     y = sample.xret.to_numpy(dtype=np.float64)
-    f = sample.factors.loc[:, list(FACTOR_CODES)].to_numpy(dtype=np.float64)
+    f = sample.factors.loc[:, list(sample.base_codes)].to_numpy(dtype=np.float64)
     info = ctx.sample_info(None)
     try:
         result = kalman_betas(y, f)
@@ -210,7 +216,11 @@ def build_kalman_betas(ctx: SectionContext) -> KalmanBetaSeries | None:
     gate_fired = ctx.gate is not None and ctx.gate.fired
     try:
         return section_from_result(
-            result, pd.DatetimeIndex(sample.xret.index), info, gate_fired=gate_fired
+            result,
+            pd.DatetimeIndex(sample.xret.index),
+            info,
+            gate_fired=gate_fired,
+            codes=sample.base_codes,
         )
     except Exception:  # a non-finite value or a section that does not validate
         logger.exception("the Kalman result could not be turned into a section")

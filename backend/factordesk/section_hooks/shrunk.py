@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from factordesk.analytics.regression import OLSHACFit
-from factordesk.analytics.sample import DegenerateInputError
+from factordesk.analytics.sample import FACTOR_CODES, DegenerateInputError
 from factordesk.analytics.shrinkage import (
     DELTA,
     POWER_ALPHA,
@@ -246,9 +246,13 @@ def _section(
 
 
 def build_shrunk_betas(ctx: SectionContext) -> list[ShrunkBetas] | None:
-    """One section per scope (``full_sample``, ``latest_window``), or ``None`` when not computed."""
+    """One section per scope (``full_sample``, ``latest_window``), or ``None`` when not computed.
+
+    Not computed without the prior's portfolios, or for a sample whose base factors are not the
+    five Ken French factors the prior is built on (the India set has three).
+    """
     portfolios = ctx.inputs.shrinkage_portfolios
-    if portfolios is None:
+    if portfolios is None or ctx.sample.base_codes != FACTOR_CODES:
         return None
     outcome = _prior_outcome(ctx, portfolios)
     prior_model = None if isinstance(outcome, PriorFailure) else _prior_model(outcome, portfolios)

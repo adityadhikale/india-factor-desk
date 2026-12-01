@@ -23,7 +23,7 @@ from pydantic import Field, model_validator
 
 from factordesk.report.base import FrozenModel, SectionModel, SectionSpec
 
-StripModel = Literal["capm", "ff3", "ff5", "ff6"]
+StripModel = Literal["capm", "ff3", "carhart", "ff5", "ff6"]
 ReportModel = Literal["ff5", "ff6"]
 
 CAPTION = "A higher R² does not make a model more correct. Alpha depends on the model."
@@ -56,7 +56,7 @@ class AlphaStripRow(FrozenModel):
     """One model's alpha on the common rows. Not ranked against the other rows."""
 
     model: StripModel
-    label: str = Field(description='Display label: "CAPM", "FF3", "FF5" or "FF6".')
+    label: str = Field(description='Display label: "CAPM", "FF3", "Carhart", "FF5" or "FF6".')
     factors: list[str] = Field(description="Display names of the model's factors, in order.")
     alpha_annual: float = Field(description="Intercept times P (252, or subject.periods).")
     alpha_se_annual: float = Field(ge=0.0, description="HAC standard error of alpha_annual.")
@@ -86,7 +86,10 @@ class AlphaStrip(SectionModel):
     t_reference: Literal["normal", "student_t"] | None = Field(
         description="Reference distribution of the p-values; None when not computed."
     )
-    rows: list[AlphaStripRow] = Field(description="CAPM, FF3, FF5, FF6, in that order.")
+    rows: list[AlphaStripRow] = Field(
+        description="By number of factors: CAPM, FF3, FF5, FF6 (Ken French sets) or CAPM, FF3, "
+        "Carhart (India)."
+    )
 
     @model_validator(mode="after")
     def _rows_match_status(self) -> AlphaStrip:

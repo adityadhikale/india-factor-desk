@@ -30,12 +30,14 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from factordesk.data.prices import PriceHistory
+from factordesk.factor_sets import FACTOR_COLUMN_CODES, RF_COLUMN, layout_of_columns
 
 if TYPE_CHECKING:
     from factordesk.analytics.subject import ReturnSubject
 
 FACTOR_CODES: tuple[str, ...] = ("mkt_rf", "smb", "hml", "rmw", "cma")
-"""Canonical factor code names and order (M0.1)."""
+"""Base factor codes of the Ken French sets (the FF5 layout), canonical order (M0.1). A sample's
+own base codes are ``AnalysisSample.base_codes``: the India set has ``mkt_rf, smb, hml``."""
 
 FRENCH_COLUMNS: dict[str, str] = {
     "Mkt-RF": "mkt_rf",
@@ -45,7 +47,7 @@ FRENCH_COLUMNS: dict[str, str] = {
     "CMA": "cma",
     "RF": "rf",
 }
-"""French file column -> code name. ``data.factors`` returns the French names."""
+"""French file column -> code name for the FF5 layout. ``data.factors`` returns the French names."""
 
 EXTRA_FRENCH_COLUMNS: dict[str, str] = {"Mom": "mom"}
 """Optional factor columns: carried into the sample when the factor frame has them (the FF6
@@ -54,7 +56,8 @@ EXTRA_FACTOR_CODES: tuple[str, ...] = tuple(EXTRA_FRENCH_COLUMNS.values())
 """Code names of the optional factors, canonical order (after ``FACTOR_CODES``)."""
 
 DISPLAY_NAMES: dict[str, str] = {
-    code: name for name, code in (FRENCH_COLUMNS | EXTRA_FRENCH_COLUMNS).items()
+    code: name
+    for name, code in (FACTOR_COLUMN_CODES | {RF_COLUMN: "rf"} | EXTRA_FRENCH_COLUMNS).items()
 }
 
 Frequency = Literal["daily", "monthly"]
@@ -138,11 +141,13 @@ class AnalysisSample:
     """The aligned sample ``S`` (M2) plus everything needed to report how it was built.
 
     ``xret``, ``ret``, ``rf`` and ``factors`` share one ``date`` index (the rows of ``S``).
-    ``factors`` has exactly the columns ``FACTOR_CODES``. ``extra_factors`` holds the optional
-    factors the factor frame carried (``EXTRA_FACTOR_CODES`` present in it, e.g. ``mom``) on the
-    same index, or is None; ``factor_columns`` reads any of them by code. The rows of ``S`` are
-    set by the five factors only: an extra factor may be NaN on some rows, and a fit that uses
-    it keeps the rows of ``complete_rows`` (the five-factor sample never loses a row to it).
+    ``factors`` has exactly the columns ``base_codes`` (the base factors of the frame's layout:
+    the five Ken French factors, or ``mkt_rf, smb, hml`` for the India set). ``extra_factors``
+    holds the optional factors the factor frame carried (``EXTRA_FACTOR_CODES`` present in it,
+    e.g. ``mom``) on the same index, or is None; ``factor_columns`` reads any of them by code.
+    The rows of ``S`` are set by the base factors only: an extra factor may be NaN on some rows,
+    and a fit that uses it keeps the rows of ``complete_rows`` (the base sample never loses a row
+    to it).
     """
 
     xret: pd.Series
@@ -160,6 +165,8 @@ class AnalysisSample:
     warn_obs: int = WARN_OBS
     """Below this many rows the sample is short (``short_history``)."""
     extra_factors: pd.DataFrame | None = None
+    base_codes: tuple[str, ...] = FACTOR_CODES
+    """Base factor codes of the sample, the columns of ``factors`` in order."""
 
     @property
     def n(self) -> int:
@@ -184,14 +191,14 @@ class AnalysisSample:
 
     @property
     def factor_codes(self) -> tuple[str, ...]:
-        """Every factor code the sample carries: ``FACTOR_CODES``, then the extra ones present."""
+        """Every factor code the sample carries: ``base_codes``, then the extra ones present."""
         extra = () if self.extra_factors is None else tuple(self.extra_factors.columns)
-        return (*FACTOR_CODES, *extra)
+        return (*self.base_codes, *extra)
 
     def complete_rows(self, codes: Sequence[str]) -> NDArray[np.bool_]:
         """Rows of ``S`` where the excess return and every factor of ``codes`` have a value.
 
-        All True for the five factors; False where an extra factor (``mom``) is missing.
+        All True for the base factors; False where an extra factor (``mom``) is missing.
         """
         y = self.xret.to_numpy(dtype=np.float64)
         f = self.factor_columns(codes).to_numpy(dtype=np.float64)
@@ -269,16 +276,17 @@ def infer_periods(index: pd.Index) -> int | None:
 
 
 def factor_frame_to_codes(factors: pd.DataFrame) -> pd.DataFrame:
-    """Validate a French factor frame (decimals) and rename it to code names, canonical order.
+    """Validate a factor frame (decimals) and rename it to code names, canonical order.
 
-    The optional columns of ``EXTRA_FRENCH_COLUMNS`` (``Mom``) are kept, after the others, when
-    the frame has them.
+    The frame must match one factor layout (``factor_sets.layout_of_columns``): the five Ken
+    French factors and ``RF``, or the India set's ``Mkt-RF, SMB, HML`` and ``RF``. The output has
+    the layout's base codes, then ``rf``. The optional columns of ``EXTRA_FRENCH_COLUMNS``
+    (``Mom``) are kept, after the others, when the frame has them.
     """
     validate_date_index(factors.index, "factor frame")
-    missing = [c for c in FRENCH_COLUMNS if c not in factors.columns]
-    if missing:
-        raise ValueError(f"factor frame is missing columns {missing}")
-    columns = {**FRENCH_COLUMNS}
+    layout = layout_of_columns(factors.columns)
+    columns = {c: FACTOR_COLUMN_CODES[c] for c in layout.base_columns}
+    columns[RF_COLUMN] = "rf"
     columns.update({k: v for k, v in EXTRA_FRENCH_COLUMNS.items() if k in factors.columns})
     out = factors.loc[:, list(columns)].astype("float64").rename(columns=columns)
     out.index.name = "date"
@@ -424,7 +432,7 @@ def align_returns(
 
     in_range = (ret_dates >= lo) & (ret_dates <= hi)
     fac_on_ret = fac.reindex(ret_dates)  # rows absent from the French file become NaN here
-    # Only the five factors and RF decide the rows of S; a missing extra factor (Mom) does not.
+    # Only the base factors and RF decide the rows of S; a missing extra factor (Mom) does not.
     core = [c for c in fac.columns if c not in EXTRA_FACTOR_CODES]
     factor_nan = fac_on_ret.loc[:, core].isna().any(axis=1).to_numpy()
     price_nan = ret.isna().to_numpy()
@@ -484,7 +492,8 @@ def align_returns(
             f"of {frequency} returns {ret_sd:.1e}, below {MIN_RETURN_SD:.0e}); a factor regression "
             "would only describe the risk-free rate"
         )
-    s_fac = fac.loc[s_dates, list(FACTOR_CODES)]
+    base_codes = tuple(c for c in fac.columns if c not in EXTRA_FACTOR_CODES and c != "rf")
+    s_fac = fac.loc[s_dates, list(base_codes)]
     extra_codes = [c for c in EXTRA_FACTOR_CODES if c in fac.columns]
     s_extra = fac.loc[s_dates, extra_codes] if extra_codes else None
     s_rf = fac.loc[s_dates, "rf"]
@@ -508,4 +517,5 @@ def align_returns(
         frequency=frequency,
         warn_obs=warn_obs,
         extra_factors=s_extra,
+        base_codes=base_codes,
     )
