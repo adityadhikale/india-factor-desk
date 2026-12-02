@@ -349,7 +349,7 @@ export interface components {
             t_reference: ("normal" | "student_t") | null;
             /**
              * Rows
-             * @description CAPM, FF3, FF5, FF6, in that order.
+             * @description By number of factors: CAPM, FF3, FF5, FF6 (Ken French sets) or CAPM, FF3, Carhart (India).
              */
             rows: components["schemas"]["AlphaStripRow"][];
         };
@@ -362,10 +362,10 @@ export interface components {
              * Model
              * @enum {string}
              */
-            model: "capm" | "ff3" | "ff5" | "ff6";
+            model: "capm" | "ff3" | "carhart" | "ff5" | "ff6";
             /**
              * Label
-             * @description Display label: "CAPM", "FF3", "FF5" or "FF6".
+             * @description Display label: "CAPM", "FF3", "Carhart", "FF5" or "FF6".
              */
             label: string;
             /**

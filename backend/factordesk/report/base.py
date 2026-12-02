@@ -21,6 +21,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 FACTOR_NAMES: tuple[str, ...] = ("Mkt-RF", "SMB", "HML", "RMW", "CMA")
 """Canonical Fama-French 5-factor display names and order (ties are broken by this order)."""
 
+BASE_FACTOR_NAME_SETS: tuple[tuple[str, ...], ...] = (FACTOR_NAMES, ("Mkt-RF", "SMB", "HML"))
+"""Display names of the base factors of each factor layout (``factor_sets``): the five Ken French
+factors, or the India set's market, size and value. A per-factor section is keyed by one of them."""
+
 Severity = Literal["info", "warning", "error"]
 Status = Literal["ok", "insufficient_data", "not_applicable", "failed"]
 Tag = Literal["reliable", "noise"]

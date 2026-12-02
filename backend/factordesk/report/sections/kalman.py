@@ -21,7 +21,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from factordesk.report.base import FACTOR_NAMES, FrozenModel, SectionModel, SectionSpec
+from factordesk.report.base import BASE_FACTOR_NAME_SETS, FrozenModel, SectionModel, SectionSpec
 from factordesk.report.kalman_text import kalman_text
 
 KalmanLabelKey = Literal["L-KF", "L-KBAND", "L-KTAIL"]
@@ -136,19 +136,20 @@ class KalmanBetaSeries(SectionModel):
             raise ValueError("an ok section has at least training_rows dates")
         if len(self.alpha) != n or len(self.vintage_index) != n:
             raise ValueError("alpha and vintage_index must align with dates")
+        names = tuple(self.latest)
+        if names not in BASE_FACTOR_NAME_SETS:
+            raise ValueError(f"latest keys must be one of {list(BASE_FACTOR_NAME_SETS)}")
         for mapping in keyed:
-            if tuple(mapping) != FACTOR_NAMES:
-                raise ValueError(f"series keys must be {FACTOR_NAMES}")
+            if tuple(mapping) != names:
+                raise ValueError(f"series keys must be {names}, the keys of latest")
             if any(len(series) != n for series in mapping.values()):
                 raise ValueError("every series must align with dates")
-        if tuple(self.latest) != FACTOR_NAMES:
-            raise ValueError(f"latest keys must be {FACTOR_NAMES}")
         if not self.vintages:
             raise ValueError("an ok section has at least one vintage")
         stamped = [v is not None for v in self.vintage_index]
         if stamped != [a is not None for a in self.alpha]:
             raise ValueError("alpha must be null exactly where vintage_index is null")
-        for name in FACTOR_NAMES:
+        for name in names:
             beta, low, high = self.betas[name], self.band_low[name], self.band_high[name]
             if stamped != [b is not None for b in beta]:
                 raise ValueError(f"{name}: betas must be null exactly where vintage_index is null")

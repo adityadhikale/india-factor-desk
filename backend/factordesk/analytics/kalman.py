@@ -51,7 +51,10 @@ MAX_CONDITION: Final = 1e12
 """Largest condition number of the equilibrated burn-in design (KB8.1)."""
 WARNING_UPPER_BOUND: Final = "kalman_lambda_at_upper_bound"
 STATE_SIZE: Final = 6
+"""State size of the Ken French five-factor fit (alpha plus five betas). The filter itself sizes
+the state from its inputs: ``k`` factors give ``k + 1`` states (India: three or four factors)."""
 N_FACTORS: Final = 5
+"""Factor count of the Ken French five-factor fit; see ``STATE_SIZE``."""
 
 ErrorModel = Literal["gaussian", "student_t5"]
 LambdaBound = Literal["zero", "upper", "none"]
@@ -94,7 +97,7 @@ class KalmanResult:
     vintage_index: IntArray
     vintages: tuple[VintageFit, ...]
     latest_sd: FloatArray
-    """Model standard deviation of the five betas at the last row (``sqrt(R_hat P_jj)``)."""
+    """Model standard deviation of the k betas at the last row (``sqrt(R_hat P_jj)``)."""
     warnings: tuple[str, ...]
 
 
@@ -104,7 +107,7 @@ class FilterPath:
     state after absorbing row ``i``; rows before ``burn_in - 1`` are NaN."""
 
     states: FloatArray
-    """Filtered state ``a_{t|t}``, shape ``(n, 6)``: alpha then the five betas."""
+    """Filtered state ``a_{t|t}``, shape ``(n, k + 1)``: alpha then the k betas."""
     cov_scale: FloatArray
     """Filtered covariance in scale units (multiply by ``R_hat`` for decimal^2), ``(n, 6, 6)``."""
     innovations: FloatArray
@@ -213,12 +216,14 @@ def _grid_pass(
     drops out the arrays are compacted to the prefix (32 copies in a 33-year history).
     """
     a0, p0 = start
+    state_size = len(a0)
+    n_factors = state_size - 1
     v_count, g_count = len(ms), len(grid)
     size = v_count * g_count
     # element e = (V - 1 - j) * G + g
     drift_full = (
         (grid[None, :, None, None] * m_inv[::-1][:, None, :, :])
-        .reshape(size, N_FACTORS, N_FACTORS)
+        .reshape(size, n_factors, n_factors)
         .transpose(1, 2, 0)
     )
     a, p = _fresh(a0, p0, size)
@@ -239,7 +244,7 @@ def _grid_pass(
             tmp = np.empty_like(p)
         p[1:, 1:] += drift
         xi = x[i]
-        px = (xi @ p.reshape(STATE_SIZE, -1)).reshape(STATE_SIZE, k)
+        px = (xi @ p.reshape(state_size, -1)).reshape(state_size, k)
         var = xi @ px
         var += 1.0
         innov = y[i] - xi @ a
@@ -286,6 +291,7 @@ def _output_pass(
     t weight (KB6.1) with ``r_hat`` per element.
     """
     a0, p0 = start
+    state_size = len(a0)
     size = len(lam)
     n = len(y)
     a, p = _fresh(a0, p0, size)
@@ -294,13 +300,13 @@ def _output_pass(
     tmp = np.empty_like(p)
     ssq = np.zeros(size)
     snap = np.full(size, np.nan)
-    states = np.full((n, STATE_SIZE), np.nan)
-    diag = np.full((n, STATE_SIZE), np.nan)
+    states = np.full((n, state_size), np.nan)
+    diag = np.full((n, state_size), np.nan)
     at_row: dict[int, list[int]] = {}
     for e, row in enumerate(snapshot_row.tolist()):
         if row >= 0:
             at_row.setdefault(row, []).append(e)
-    idx = np.arange(STATE_SIZE)
+    idx = np.arange(state_size)
     if pick[burn_in - 1] >= 0:
         e = int(pick[burn_in - 1])
         states[burn_in - 1] = a[:, e]
@@ -318,7 +324,7 @@ def _output_pass(
             tmp = np.empty_like(p)
         p[1:, 1:] += drift
         xi = x[i]
-        px = (xi @ p.reshape(STATE_SIZE, -1)).reshape(STATE_SIZE, k)
+        px = (xi @ p.reshape(state_size, -1)).reshape(state_size, k)
         quad = xi @ px
         var0 = quad + 1.0
         innov = y[i] - xi @ a
@@ -396,8 +402,9 @@ def _single_path(
     drift = lam * m_inv
     a = a0.copy()
     p = p0.copy()
-    states = np.full((n, STATE_SIZE), np.nan)
-    cov = np.full((n, STATE_SIZE, STATE_SIZE), np.nan)
+    state_size = len(a0)
+    states = np.full((n, state_size), np.nan)
+    cov = np.full((n, state_size, state_size), np.nan)
     innov_out = np.full(n, np.nan)
     var_out = np.full(n, np.nan)
     states[burn_in - 1] = a
@@ -438,17 +445,18 @@ def _single_path(
 def kalman_betas(
     y: FloatArray, f: FloatArray, *, error_model: ErrorModel = "gaussian"
 ) -> KalmanResult:
-    """Filtered Kalman betas of excess returns ``y`` on factors ``f`` (shape ``(n, 5)``).
+    """Filtered Kalman betas of excess returns ``y`` on factors ``f`` (shape ``(n, k)``).
 
-    Statuses (KB8.3): ``insufficient_data`` when ``n < 504`` (reason ``kalman_needs_504_rows``);
-    ``failed`` with reason ``singular_burn_in`` when the first 21 rows do not identify the six
-    state elements, or ``singular_factor_covariance`` when a vintage's factor covariance is
-    singular; otherwise ``ok``, with warning ``kalman_lambda_at_upper_bound`` when a vintage's
-    maximiser is the largest grid value.
+    ``k`` is the number of factors (five for the Ken French sets, three or four for India); the
+    state is alpha plus ``k`` betas. Statuses (KB8.3): ``insufficient_data`` when ``n < 504``
+    (reason ``kalman_needs_504_rows``); ``failed`` with reason ``singular_burn_in`` when the first
+    21 rows do not identify the ``k + 1`` state elements, or ``singular_factor_covariance`` when
+    a vintage's factor covariance is singular; otherwise ``ok``, with warning
+    ``kalman_lambda_at_upper_bound`` when a vintage's maximiser is the largest grid value.
     """
     yv, fv = _check_inputs(y, f)
-    n = len(yv)
-    empty_f = np.full((n, N_FACTORS), np.nan)
+    n, n_factors = fv.shape
+    empty_f = np.full((n, n_factors), np.nan)
     empty = KalmanResult(
         status="ok",
         reason=None,
@@ -461,7 +469,7 @@ def kalman_betas(
         ex_ante=empty_f,
         vintage_index=np.full(n, -1, dtype=np.int64),
         vintages=(),
-        latest_sd=np.full(N_FACTORS, np.nan),
+        latest_sd=np.full(n_factors, np.nan),
         warnings=(),
     )
     ms = vintage_rows(n)
@@ -601,8 +609,8 @@ def _with(base: KalmanResult, *, status: KalmanStatus, reason: str) -> KalmanRes
 def _check_inputs(y: FloatArray, f: FloatArray) -> tuple[FloatArray, FloatArray]:
     yv = np.asarray(y, dtype=np.float64)
     fv = np.asarray(f, dtype=np.float64)
-    if yv.ndim != 1 or fv.ndim != 2 or fv.shape != (len(yv), N_FACTORS):
-        raise ValueError(f"expected y of shape (n,) and f of shape (n, {N_FACTORS})")
+    if yv.ndim != 1 or fv.ndim != 2 or fv.shape[0] != len(yv) or fv.shape[1] < 1:
+        raise ValueError("expected y of shape (n,) and f of shape (n, k) with k >= 1")
     if not (np.all(np.isfinite(yv)) and np.all(np.isfinite(fv))):
         raise ValueError("returns and factors must be finite")
     return yv, fv

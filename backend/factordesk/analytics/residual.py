@@ -50,7 +50,7 @@ from factordesk.analytics.regression import (
     two_sided_p,
 )
 from factordesk.analytics.rolling import RollingBetas, ex_ante_betas
-from factordesk.analytics.sample import FACTOR_CODES, AnalysisSample
+from factordesk.analytics.sample import AnalysisSample
 from factordesk.rounding import round_to_five_points
 
 FloatArray = NDArray[np.float64]
@@ -693,7 +693,7 @@ def residual_analysis(
     says the regression fits to rounding (M3.5), so residual diagnostics are not applicable.
     """
     y = sample.xret.to_numpy(dtype=np.float64)
-    f = sample.factors.loc[:, list(FACTOR_CODES)].to_numpy(dtype=np.float64)
+    f = sample.factors.loc[:, list(sample.base_codes)].to_numpy(dtype=np.float64)
     n = len(y)
     w = rolling.window
     dates = _date_list(sample.xret.index)
