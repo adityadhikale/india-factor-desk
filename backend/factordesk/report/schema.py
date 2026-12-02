@@ -169,7 +169,7 @@ class SecurityInfo(FrozenModel):
     )
 
 
-SubjectKind = Literal["ticker", "upload", "portfolio"]
+SubjectKind = Literal["ticker", "upload", "portfolio", "fund"]
 SubjectFrequency = Literal["daily", "monthly"]
 _PERIODS: dict[str, int] = {"daily": 252, "monthly": 12}
 
@@ -843,6 +843,23 @@ STATISTIC_MODELS: tuple[type[StatisticModel], ...] = (
 )
 """Every statistic model in the report (each carries status, reason and SampleInfo): the core
 statistics, then the nested statistics of the optional sections."""
+
+
+class AmfiFundItem(FrozenModel):
+    """One AMFI growth mutual-fund scheme returned by ``GET /api/funds``."""
+
+    scheme_code: str = Field(description="AMFI numeric scheme code.")
+    scheme_name: str = Field(description="Display name (includes Direct vs Regular plan).")
+    plan: str = Field(description="Direct Plan, Regular Plan, or empty when unspecified.")
+    amc: str = Field(description="Asset management company.")
+    category: str = Field(description="AMFI scheme category.")
+    isin: str | None = Field(default=None, description="ISIN growth code when published.")
+
+
+class AmfiFundSearch(FrozenModel):
+    """Search results from ``GET /api/funds?q=``."""
+
+    items: list[AmfiFundItem]
 
 
 def report_label_text(

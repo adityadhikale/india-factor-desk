@@ -36,8 +36,8 @@ from factordesk.analytics.sample import (
 from factordesk.data.audit import AuditFinding
 from factordesk.data.prices import PriceHistory
 
-SubjectKind = Literal["ticker", "upload", "portfolio"]
-SUBJECT_KINDS: tuple[SubjectKind, ...] = ("ticker", "upload", "portfolio")
+SubjectKind = Literal["ticker", "upload", "portfolio", "fund"]
+SUBJECT_KINDS: tuple[SubjectKind, ...] = ("ticker", "upload", "portfolio", "fund")
 FREQUENCIES: tuple[Frequency, ...] = ("daily", "monthly")
 LEVEL_BASE = 100.0
 """Starting value of the level index built from a return series (growth of 100)."""
@@ -193,6 +193,40 @@ def subject_from_monthly_returns(
         label=label,
         frequency="monthly",
         returns=clean,
+        calendar=calendar,
+        levels=levels,
+        source=source,
+        currency=currency,
+        meta=meta or {},
+        findings=findings,
+    )
+
+
+def subject_from_fund(
+    nav_frame: pd.DataFrame,
+    *,
+    label: str,
+    source: str = "amfi",
+    currency: str = "INR",
+    meta: Mapping[str, str] | None = None,
+    findings: tuple[AuditFinding, ...] = (),
+) -> ReturnSubject:
+    """A daily fund subject built from AMFI NAV levels on the fund's own calendar."""
+    if "nav" not in nav_frame.columns or len(nav_frame) < 2:
+        raise ValueError(f"{label}: need at least two NAV dates")
+    calendar = validate_date_index(nav_frame.index, f"{label} NAVs")
+    levels = pd.Series(nav_frame["nav"].to_numpy(dtype=np.float64), index=calendar, name=label)
+    arr = levels.to_numpy(dtype=np.float64)
+    prev = arr[:-1]
+    curr = arr[1:]
+    valid = np.isfinite(prev) & np.isfinite(curr) & (prev > 0.0) & (curr > 0.0)
+    rets = np.where(valid, curr / np.where(valid, prev, 1.0) - 1.0, np.nan)
+    returns = pd.Series(rets, index=calendar[1:], name=label)
+    return ReturnSubject(
+        kind="fund",
+        label=label,
+        frequency="daily",
+        returns=returns,
         calendar=calendar,
         levels=levels,
         source=source,

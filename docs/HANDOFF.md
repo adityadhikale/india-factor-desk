@@ -4,7 +4,7 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-02, after Phase 4.
+Last updated: 2026-12-02, after Phase 5.
 
 ---
 
@@ -90,8 +90,8 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 | 2 | IIMA factor loader (`data/iima.py`) | **Done** |
 | 3 | INR currency (FX, cash, listing suffixes, ticker regex) | **Done** |
 | 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | **Done** |
-| 5 | AMFI mutual-fund NAVs | **Next** |
-| 6 | Frontend | Pending |
+| 5 | AMFI mutual-fund NAVs | **Done** |
+| 6 | Frontend | **Next** |
 | 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | Pending |
 | 8 | Own factor construction / nowcast | Pending |
 | 9 | Docs, packaging, CI | Pending |
@@ -157,6 +157,18 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 - [`backend/factordesk/pipeline.py`](../backend/factordesk/pipeline.py) & `cli.py`: `india` wired
   end-to-end (`--factor-set`, `--model`, `--ccy`, `--frequency`, `factors --set`).
 - Tests: `backend/factordesk/tests/test_api_factor_set_india.py` (7 tests).
+
+### What Phase 5 built
+
+- [`backend/factordesk/data/amfi.py`](../backend/factordesk/data/amfi.py): scheme master
+  (`NAVAll.txt`), NAV history (`api.mfapi.in` + `portal.amfiindia.com` parser), Growth-only guard
+  (`AmfiPlanError`), Direct/Regular labels, duplicate/non-positive NAV audit findings, incremental
+  cache under `<data_dir>/amfi/`.
+- [`backend/factordesk/analytics/subject.py`](../backend/factordesk/analytics/subject.py):
+  `SubjectKind` includes `"fund"`, `subject_from_fund` (INR daily returns on fund calendar).
+- API: `GET /api/funds?q=` in `routes_factors.py`, `MF:<scheme_code>` in `errors.py`, `deps.py`,
+  `service.py` (report, ranges, html, stream); OpenAPI and TS types regenerated.
+- Tests: `backend/factordesk/tests/fixtures/amfi_excerpt.py` and `test_amfi.py` (6 offline + 1 live).
 
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 

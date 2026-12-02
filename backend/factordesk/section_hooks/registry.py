@@ -100,7 +100,7 @@ class HookSpec:
 ALL_SOURCES: frozenset[SubjectKind] = frozenset(SUBJECT_KINDS)
 ALL_FREQUENCIES: frozenset[Frequency] = frozenset(FREQUENCIES)
 DAILY: frozenset[Frequency] = frozenset({"daily"})
-NOT_PORTFOLIO: frozenset[SubjectKind] = frozenset({"ticker", "upload"})
+NOT_PORTFOLIO: frozenset[SubjectKind] = frozenset({"ticker", "upload", "fund"})
 PORTFOLIO: frozenset[SubjectKind] = frozenset({"portfolio"})
 ALL_MODELS: frozenset[FactorModel] = frozenset(FACTOR_MODELS)
 BASE_MODELS: frozenset[FactorModel] = frozenset({"ff3", "ff5"})

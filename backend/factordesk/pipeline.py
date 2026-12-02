@@ -219,6 +219,7 @@ _SUBJECT_NOUN: dict[str, str] = {
     "ticker": "stock",
     "upload": "track record",
     "portfolio": "portfolio",
+    "fund": "fund",
 }
 
 NOT_DAILY_ROLLING = (

@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/funds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Funds
+         * @description Search AMFI growth mutual-fund schemes by name, AMC, or scheme code.
+         */
+        get: operations["search_funds_api_funds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tickers": {
         parameters: {
             query?: never;
@@ -433,6 +453,50 @@ export interface components {
             p_adj_bh: number | null;
             /** Tag */
             tag: ("reliable" | "noise") | null;
+        };
+        /**
+         * AmfiFundItem
+         * @description One AMFI growth mutual-fund scheme returned by ``GET /api/funds``.
+         */
+        AmfiFundItem: {
+            /**
+             * Scheme Code
+             * @description AMFI numeric scheme code.
+             */
+            scheme_code: string;
+            /**
+             * Scheme Name
+             * @description Display name (includes Direct vs Regular plan).
+             */
+            scheme_name: string;
+            /**
+             * Plan
+             * @description Direct Plan, Regular Plan, or empty when unspecified.
+             */
+            plan: string;
+            /**
+             * Amc
+             * @description Asset management company.
+             */
+            amc: string;
+            /**
+             * Category
+             * @description AMFI scheme category.
+             */
+            category: string;
+            /**
+             * Isin
+             * @description ISIN growth code when published.
+             */
+            isin: string | null;
+        };
+        /**
+         * AmfiFundSearch
+         * @description Search results from ``GET /api/funds?q=``.
+         */
+        AmfiFundSearch: {
+            /** Items */
+            items: components["schemas"]["AmfiFundItem"][];
         };
         /**
          * ApiError
@@ -3762,7 +3826,7 @@ export interface components {
              * @description ticker, upload (track record) or portfolio.
              * @enum {string}
              */
-            kind: "ticker" | "upload" | "portfolio";
+            kind: "ticker" | "upload" | "portfolio" | "fund";
             /**
              * Label
              * @description Display name: the fund or portfolio name, or the ticker.
@@ -4231,6 +4295,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FactorDataStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The downloaded factor file failed validation. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The data source could not be reached. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    search_funds_api_funds_get: {
+        parameters: {
+            query?: {
+                /** @description Scheme name or code substring. */
+                q?: string;
+                /** @description Maximum results. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmfiFundSearch"];
                 };
             };
             /** @description Validation Error */

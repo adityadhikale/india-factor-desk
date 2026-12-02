@@ -480,7 +480,9 @@ def test_invalid_ticker_error_names_the_symbol_and_the_rule() -> None:
     error = caught.value.body()
     assert caught.value.status == 422 and error.code == "invalid_ticker"
     assert error.message == "BRK B is not a valid ticker."
-    assert error.action == ("Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B).")
+    assert error.action == (
+        "Use 1 to 20 letters, digits or . ^ = & - (for example SPY, BRK-B, or M&M.NS)."
+    )
     assert check_ticker("brk-b") == "BRK-B"
 
 

@@ -33,13 +33,14 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Hashable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 from fastapi import Request
 
 from factordesk import progress
 from factordesk.analytics.currency import convert_history, listing_currency
+from factordesk.analytics.subject import subject_from_fund
 from factordesk.api import ranges
 from factordesk.api.currency_ctx import CurrencyContext, clip_window
 from factordesk.api.errors import ApiException, to_api_exception
@@ -351,13 +352,18 @@ class ReportService:
         ranges.check_request(preset, start, end)
         now = self._now()
         loaded = await self._factors_shown()
-        cold = (ticker, now.date()) not in self.prices
+        cold = not ticker.startswith("MF:") and (ticker, now.date()) not in self.prices
         if cold:  # a warm run may still end in a cache hit, which reports no steps
             progress.step("prices")
         base = await self._set_frame(loaded, now, factor_set)
-        security = await self._security(ticker, now.date())
-        listing, scale = listing_currency(ticker, security)
-        history = await self._history(ticker, now.date())
+        fund_findings: tuple[Any, ...] = ()
+        if ticker.startswith("MF:"):
+            history, security, fund_findings = await self._fund_history(ticker[3:], now)
+            listing, scale = "INR", 1.0
+        else:
+            security = await self._security(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
+            history = await self._history(ticker, now.date())
         ctx = CurrencyContext(ccy, self.deps.currency)
         local = history  # the audit reads the prices as the exchange lists them
         if cold and ccy == "EUR":
@@ -385,6 +391,37 @@ class ReportService:
             inputs = await self._with_energy(inputs, ctx)
 
             def build() -> FactorReport:
+                rep_currency = (
+                    None
+                    if ccy == "USD" and ctx.fx_source is None and not ctx.notes
+                    else ctx.info(_analysis_window(history, first, last))
+                )
+                if ticker.startswith("MF:"):
+                    from factordesk.pipeline import assemble_subject_report
+
+                    nav_frame = pd.DataFrame(
+                        {"nav": history.frame["adj_close"]}, index=history.frame.index
+                    )
+                    subj = subject_from_fund(
+                        nav_frame,
+                        label=security.name if security and security.name else ticker,
+                        source=history.source,
+                        currency=ccy,
+                        findings=fund_findings,
+                    )
+                    return assemble_subject_report(
+                        subj,
+                        frame,
+                        model,
+                        now=now,
+                        factors_downloaded_at=_downloaded_at(loaded, base, factor_set),
+                        start=first,
+                        end=last,
+                        section_inputs=inputs,
+                        reference_currency=ccy,
+                        currency=rep_currency,
+                        factor_set=factor_set,
+                    )
                 return assemble_report(
                     ticker,
                     history,
@@ -397,9 +434,7 @@ class ReportService:
                     security=security,
                     model=model,
                     reference_currency=ccy,
-                    currency=None
-                    if ccy == "USD" and ctx.fx_source is None and not ctx.notes
-                    else ctx.info(_analysis_window(history, first, last)),
+                    currency=rep_currency,
                     audit_history=local,
                     factor_set=factor_set,
                 )
@@ -534,9 +569,13 @@ class ReportService:
         now = self._now()
         loaded = await self._factors()
         base = await self._set_frame(loaded, now, factor_set)
-        security = await self._security(ticker, now.date())
-        listing, scale = listing_currency(ticker, security)
-        history = await self._history(ticker, now.date())
+        if ticker.startswith("MF:"):
+            history, _, _ = await self._fund_history(ticker[3:], now)
+            listing, scale = "INR", 1.0
+        else:
+            security = await self._security(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
+            history = await self._history(ticker, now.date())
         key: RangesKey = (ticker, loaded.vintage, now.date(), factor_set, ccy)
 
         async def make() -> RangeOptions:
@@ -872,6 +911,36 @@ class ReportService:
 
         energy = await self.runtime.run(loader)
         return dataclasses.replace(inputs or SectionInputs(), energy=energy)
+
+    async def _fund_history(
+        self, scheme_code: str, now: datetime
+    ) -> tuple[PriceHistory, Security, tuple[Any, ...]]:
+        loader = self.deps.load_fund
+        if loader is None:
+            raise ApiException(
+                "network",
+                "AMFI mutual-fund data is not available on this server.",
+                "Use a stock or ETF ticker.",
+            )
+        fund = await self.runtime.run(loader, scheme_code, now)
+        nav = fund.frame["nav"].astype("float64")
+        frame = pd.DataFrame(
+            {"close": nav, "adj_close": nav, "dividends": 0.0, "splits": 0.0},
+            index=fund.frame.index,
+        )
+        history = PriceHistory(
+            ticker=f"MF:{fund.scheme.scheme_code}",
+            frame=frame,
+            fetched_at=fund.fetched_at,
+            source=fund.source,
+        )
+        sec = Security(
+            name=fund.scheme.display_label,
+            currency="INR",
+            exchange="AMFI",
+            quote_type="MUTUALFUND",
+        )
+        return history, sec, fund.findings
 
     async def _history(self, ticker: str, today: date) -> PriceHistory:
         async def make() -> PriceHistory:

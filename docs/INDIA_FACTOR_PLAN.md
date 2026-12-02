@@ -250,6 +250,21 @@ the set"), and `HookSpec` factor-set dimension.
 - Tests: fixture NAV text in the real layout (invented values), IDCW refusal, incremental append,
   search ranking, a fund report end-to-end on the fake India frame.
 
+**Phase 5 done (2026-12-02).** What landed:
+- `data/amfi.py`: `AmfiScheme`, `AmfiFundHistory`, `parse_nav_all` (8-column & 6-column `NAVAll.txt`),
+  `parse_mfapi_nav_json`, `parse_portal_nav_history`, `load_scheme_master` (daily cache under
+  `<data_dir>/amfi/schemes.json`), `search_schemes` (code/name ranking, growth-only), `load_fund_nav`
+  (refuses IDCW/dividend plans with `AmfiPlanError`, caches per-scheme parquet+json with incremental
+  append, audits duplicate dates & non-positive NAVs via `AuditFinding`).
+- `analytics/subject.py`: `SubjectKind` adds `"fund"`, `subject_from_fund` builds daily INR return
+  subjects on the fund's own calendar; `report/schema.py` adds `"fund"`, `AmfiFundItem`,
+  `AmfiFundSearch`; `section_hooks/registry.py` includes `"fund"` in `NOT_PORTFOLIO`.
+- `api/`: `GET /api/funds?q=`, `MF:<scheme_code>` in `check_ticker` (`errors.py`), `load_schemes` /
+  `load_fund` in `deps.py`, and `MF:<scheme_code>` handling in `service.py` (supports `/report/`,
+  `/ranges`, `/html`, `/stream`); `AmfiError` mapped in `to_api_exception` / `_DOMAIN_EXCEPTIONS`.
+- `tests/fixtures/amfi_excerpt.py` & `tests/test_amfi.py` (6 offline tests + 1 `@pytest.mark.live`
+  test verified against live AMFI `NAVAll.txt` and `api.mfapi.in`).
+
 ## Phase 6: Frontend
 - `src/state/factorSet.ts`: add `india` (label "India"); `src/state/currency.ts`: add `INR`; selecting
   India defaults the currency to INR (user can switch to USD/EUR).

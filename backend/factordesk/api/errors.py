@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from factordesk.analytics.sample import DegenerateInputError, InsufficientHistoryError
+from factordesk.data.amfi import AmfiError
 from factordesk.data.factors import FactorDataError, FactorDownloadError
 from factordesk.data.prices import PriceDataError, UnsupportedCurrencyError, validate_ticker
 from factordesk.report.schema import ApiError, ErrorCode
@@ -76,14 +77,26 @@ def one_line(text: str, limit: int = _MAX_ECHO) -> str:
 
 
 def check_ticker(raw: str) -> str:
-    """Return the upper-cased ticker, or raise ``invalid_ticker`` before anything else runs."""
+    """Return the upper-cased ticker (or ``MF:<code>``), or raise ``invalid_ticker``."""
+    cleaned = raw.strip()
+    if cleaned.upper().startswith("MF:"):
+        from factordesk.data.amfi import AmfiDataError, validate_scheme_code
+
+        try:
+            return f"MF:{validate_scheme_code(cleaned)}"
+        except AmfiDataError as exc:
+            raise ApiException(
+                "invalid_ticker",
+                f"{one_line(raw)} is not a valid AMFI fund identifier.",
+                "Use MF:<scheme_code> with 4-10 digits (for example MF:120505).",
+            ) from exc
     try:
         return validate_ticker(raw)
     except PriceDataError as exc:
         raise ApiException(
             "invalid_ticker",
             f"{one_line(raw)} is not a valid ticker.",
-            "Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B).",
+            "Use 1 to 20 letters, digits or . ^ = & - (for example SPY, BRK-B, or M&M.NS).",
         ) from exc
 
 
@@ -157,6 +170,26 @@ def to_api_exception(exc: BaseException, ticker: str | None = None) -> ApiExcept
             "upstream_refused",
             "Yahoo Finance refused the request.",
             "Wait a minute, then try again.",
+        )
+    from factordesk.data.amfi import AmfiDataError, AmfiDownloadError, AmfiPlanError
+
+    if isinstance(exc, AmfiDownloadError):
+        return ApiException(
+            "network",
+            f"Could not download AMFI mutual-fund data: {one_line(str(exc))}.",
+            "Check your network connection and try again.",
+        )
+    if isinstance(exc, AmfiPlanError):
+        return ApiException(
+            "unsupported_currency",
+            one_line(str(exc)),
+            "Choose a Growth plan of the scheme.",
+        )
+    if isinstance(exc, AmfiDataError):
+        return ApiException(
+            "unknown_ticker",
+            one_line(str(exc)),
+            "Check the AMFI scheme code and try again.",
         )
     return ApiException(
         "internal",
@@ -335,6 +368,7 @@ _DOMAIN_EXCEPTIONS: tuple[type[Exception], ...] = (
     PriceDataError,
     FactorDataError,
     FactorDownloadError,
+    AmfiError,
     httpx.HTTPError,
     OSError,
     ValueError,
