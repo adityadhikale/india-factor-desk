@@ -8,3 +8,13 @@
   font-display: swap;
   src: url("../assets/fonts/ibm-plex-sans.woff2") format("woff2");
 }
+
+@font-face {
+  font-family: "Maharlika";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src:
+    url("/fonts/Maharlika.woff2") format("woff2"),
+    url("/fonts/Maharlika.ttf") format("truetype");
+}

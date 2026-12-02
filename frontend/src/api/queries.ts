@@ -2,7 +2,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { dateLong } from "../format";
-import { DEFAULT_CURRENCY } from "../state/currency";
+import { DEFAULT_CURRENCY, defaultCurrencyForSet } from "../state/currency";
 import type { Currency } from "../state/currency";
 import { DEFAULT_FACTOR_SET, factorSetParam } from "../state/factorSet";
 import type { FactorSet } from "../state/factorSet";
@@ -12,6 +12,7 @@ import { ApiRequestError, apiRequest, NETWORK_ERROR } from "./client";
 import { PORTFOLIO_RUN, recordFallback, recordStep, reportRunKey, startRun, UPLOAD_RUN } from "./runProgress";
 import { streamReport } from "./stream";
 import type {
+  AmfiFundSearch,
   ApiError,
   AssetClassLibrary,
   FactorDataStatus,
@@ -28,9 +29,9 @@ function modelParam(model: FactorModel | undefined): Record<string, string> {
   return { model: model ?? DEFAULT_MODEL };
 }
 
-/** `ccy=EUR` in the euro view; nothing in the USD view, which is the API default. */
-function ccyParam(ccy: Currency): Record<string, string> {
-  return ccy === DEFAULT_CURRENCY ? {} : { ccy };
+/** Send `ccy` when it differs from the factor set's native default currency. */
+function ccyParam(ccy: Currency, factorSet: FactorSet = DEFAULT_FACTOR_SET): Record<string, string> {
+  return ccy === defaultCurrencyForSet(factorSet) ? {} : { ccy };
 }
 
 /**
@@ -46,11 +47,16 @@ export function reportParams(state: UrlState, ccy: Currency = state.ccy ?? DEFAU
       ...(state.start ? { start: state.start } : {}),
       ...(state.end ? { end: state.end } : {}),
       ...modelParam(state.model),
-      ...ccyParam(ccy),
+      ...ccyParam(ccy, state.fs),
       ...factorSetParam(state.fs),
     };
   }
-  return { range: state.range ?? DEFAULT_RANGE, ...modelParam(state.model), ...ccyParam(ccy), ...factorSetParam(state.fs) };
+  return {
+    range: state.range ?? DEFAULT_RANGE,
+    ...modelParam(state.model),
+    ...ccyParam(ccy, state.fs),
+    ...factorSetParam(state.fs),
+  };
 }
 
 /** The `rangeOrDates` part of the report query key. */
@@ -66,10 +72,14 @@ export function downloadHref(state: UrlState, ccy?: Currency): string {
   return `/api/report/${encodeURIComponent(state.ticker)}/html?${qs}`;
 }
 
-export function useFactorStatus() {
+export function useFactorStatus(factorSet: FactorSet = DEFAULT_FACTOR_SET) {
   return useQuery({
-    queryKey: ["factors", "status"],
-    queryFn: ({ signal }) => apiRequest<FactorDataStatus>("/api/factors/status", { signal }),
+    queryKey: ["factors", "status", factorSet],
+    queryFn: ({ signal }) =>
+      apiRequest<FactorDataStatus>("/api/factors/status", {
+        signal,
+        query: factorSetParam(factorSet),
+      }),
     staleTime: 60_000,
   });
 }
@@ -96,6 +106,19 @@ export function useTickerSuggestions(text: string) {
   });
 }
 
+export function useFundSuggestions(text: string) {
+  const q = useDebounced(text.trim(), SUGGEST_DEBOUNCE_MS);
+  const enabled = q.length >= 2 && !q.startsWith(".");
+  return useQuery({
+    queryKey: ["funds", q],
+    queryFn: ({ signal }) =>
+      apiRequest<AmfiFundSearch>("/api/funds", { signal, query: { q, limit: SUGGEST_LIMIT } }),
+    enabled,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** The range presets of a ticker, counted in the reference currency and the factor set of the page. */
 export function useRanges(ticker: string | null, ccy: Currency = DEFAULT_CURRENCY, factorSet: FactorSet = DEFAULT_FACTOR_SET) {
   return useQuery({
@@ -103,7 +126,7 @@ export function useRanges(ticker: string | null, ccy: Currency = DEFAULT_CURRENC
     queryFn: ({ signal }) =>
       apiRequest<RangeOptions>(`/api/report/${encodeURIComponent(ticker ?? "")}/ranges`, {
         signal,
-        query: { ...ccyParam(ccy), ...factorSetParam(factorSet) },
+        query: { ...ccyParam(ccy, factorSet), ...factorSetParam(factorSet) },
       }),
     enabled: ticker !== null,
     staleTime: 5 * 60_000,
@@ -161,14 +184,21 @@ export function refreshMessage(before: FactorDataStatus | undefined, after: Fact
 }
 
 /** Forced factor download; on success it refreshes factors, ranges and reports (dashboard spec DB6.2). */
-export function useRefreshFactors(onMessage: (message: string) => void) {
+export function useRefreshFactors(
+  onMessage: (message: string) => void,
+  factorSet: FactorSet = DEFAULT_FACTOR_SET,
+) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => apiRequest<FactorDataStatus>("/api/factors/refresh", { method: "POST" }),
+    mutationFn: () =>
+      apiRequest<FactorDataStatus>("/api/factors/refresh", {
+        method: "POST",
+        query: factorSetParam(factorSet),
+      }),
     onSuccess: async (status) => {
-      const before = queryClient.getQueryData<FactorDataStatus>(["factors", "status"]);
+      const before = queryClient.getQueryData<FactorDataStatus>(["factors", "status", factorSet]);
       onMessage(refreshMessage(before, status));
-      queryClient.setQueryData(["factors", "status"], status);
+      queryClient.setQueryData(["factors", "status", factorSet], status);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["ranges"] }),
         queryClient.invalidateQueries({ queryKey: ["report"] }),
@@ -209,10 +239,11 @@ export function uploadBody({ file, name, grossNet, model, recordCurrency, ccy, f
   body.append("file", file);
   if (name.trim() !== "") body.append("name", name.trim());
   if (grossNet !== "") body.append("gross_net", grossNet);
+  const resolvedSet = factorSet ?? DEFAULT_FACTOR_SET;
   body.append("model", model ?? DEFAULT_MODEL);
-  body.append("record_currency", recordCurrency ?? DEFAULT_CURRENCY);
-  if (ccy !== undefined && ccy !== DEFAULT_CURRENCY) body.append("ccy", ccy);
-  if (factorSet !== undefined && factorSet !== DEFAULT_FACTOR_SET) body.append("factor_set", factorSet);
+  body.append("record_currency", recordCurrency ?? defaultCurrencyForSet(resolvedSet));
+  if (ccy !== undefined && ccy !== defaultCurrencyForSet(resolvedSet)) body.append("ccy", ccy);
+  if (factorSet !== undefined && factorSet !== "us") body.append("factor_set", factorSet);
   return body;
 }
 
@@ -273,10 +304,14 @@ export function portfolioBody({
   currency,
   factorSet,
 }: PortfolioRunInput): PortfolioTree & { reference_currency?: Currency; factor_set?: FactorSet } {
-  const euro = currency !== undefined && currency !== DEFAULT_CURRENCY;
-  const europe = factorSet !== undefined && factorSet !== DEFAULT_FACTOR_SET;
-  if (!euro && !europe) return tree;
-  return { ...tree, ...(euro ? { reference_currency: currency } : {}), ...(europe ? { factor_set: factorSet } : {}) };
+  const addCcy = currency !== undefined && currency !== "USD";
+  const addSet = factorSet !== undefined && factorSet !== "us";
+  if (!addCcy && !addSet) return tree;
+  return {
+    ...tree,
+    ...(addCcy ? { reference_currency: currency } : {}),
+    ...(addSet ? { factor_set: factorSet } : {}),
+  };
 }
 
 /** Runs a portfolio through the API. Like the upload, the result is held by the hook only and never cached. */

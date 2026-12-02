@@ -49,14 +49,14 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("factor set state", () => {
-  it("defaults to US, sends no factor_set and shows no Europe chip", async () => {
+  it("defaults to India, sends factor_set=india and shows the India chip", async () => {
     renderAt("/?t=SPY&range=3Y");
     await screen.findByTestId("report-ticker");
-    expect(radio("US").checked).toBe(true);
+    expect(radio("India").checked).toBe(true);
+    expect(radio("US").checked).toBe(false);
     expect(radio("Europe").checked).toBe(false);
-    expect(requests).toContain("/api/report/SPY?range=3Y&model=ff6");
-    expect(requests.some((r) => r.includes("factor_set"))).toBe(false);
-    expect(document.querySelector(".topbar .set-chip")).toBeNull();
+    expect(requests).toContain("/api/report/SPY?range=3Y&model=carhart&factor_set=india");
+    expect(document.querySelector(".topbar .set-chip")?.textContent).toBe("India");
     expect(screen.queryByText(/Macro, energy and world beta keep their US inputs/)).toBeNull();
   });
 
@@ -87,16 +87,16 @@ describe("factor set state", () => {
 
 describe("switching the factor set", () => {
   it("reruns the ticker report with factor_set=europe and puts it in the URL", async () => {
-    renderAt("/?t=SPY&range=3Y");
+    renderAt("/?t=SPY&range=3Y&fs=us");
     await screen.findByTestId("report-ticker");
     fireEvent.click(radio("Europe"));
     expect(window.location.search).toBe("?t=SPY&range=3Y&fs=europe");
     await waitFor(() => expect(plain()).toContain("/api/report/SPY?range=3Y&model=ff6&factor_set=europe"));
     expect(document.querySelector(".topbar .set-chip")?.textContent).toBe("Europe");
-    // Back to US: the parameter leaves the URL and the chip leaves the top bar.
-    fireEvent.click(radio("US"));
+    // Back to India: the parameter leaves the URL and the chip shows India.
+    fireEvent.click(radio("India"));
     expect(window.location.search).toBe("?t=SPY&range=3Y");
-    expect(document.querySelector(".topbar .set-chip")).toBeNull();
+    expect(document.querySelector(".topbar .set-chip")?.textContent).toBe("India");
   });
 
   it("keeps the set when the currency changes", async () => {

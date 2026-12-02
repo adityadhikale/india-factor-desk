@@ -4,6 +4,7 @@
  * `tree.ts`. No React and no I/O, so every rule here has a unit test.
  */
 import type { LibraryLine } from "../api/types";
+import type { Currency } from "../state/currency";
 import { addLine, instruments, remove, rollUp, setWeight, totalWeight, validate } from "./tree";
 import type { PortfolioTree, SubAssetClassGroup } from "./tree";
 
@@ -181,7 +182,7 @@ function joinNames(names: string[]): string {
 }
 
 /** The checks of the live panel, in reading order. */
-export function checks(tree: PortfolioTree, library: ReadonlyMap<string, LibraryLine>, currency: "USD" | "EUR" = "USD"): Check[] {
+export function checks(tree: PortfolioTree, library: ReadonlyMap<string, LibraryLine>, currency: Currency = "USD"): Check[] {
   const out: Check[] = [];
   const all = leaves(tree, library);
   const weighted = all.filter((l) => l.weight > 0);

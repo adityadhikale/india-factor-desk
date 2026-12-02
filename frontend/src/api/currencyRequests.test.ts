@@ -6,7 +6,7 @@ import { mockReport } from "../test/fixture";
 import { buildPreset } from "../portfolio/presets";
 import { LIBRARY } from "../portfolio/testLibrary";
 
-const spy = { ...EMPTY_URL_STATE, ticker: "SPY", range: "3Y" as const };
+const spy = { ...EMPTY_URL_STATE, ticker: "SPY", range: "3Y" as const, fs: "us" as const, model: "ff6" as const, ccy: "USD" as const };
 
 describe("requests carry the reference currency", () => {
   it("adds ccy=EUR to the ticker query and the download link in the euro view only", () => {
@@ -17,7 +17,7 @@ describe("requests carry the reference currency", () => {
       ccy: "EUR",
     });
     expect(downloadHref(spy, "EUR")).toBe("/api/report/SPY/html?range=3Y&model=ff6&ccy=EUR");
-    // USD is the API default: the request stays as it was.
+    // USD is the US API default: the request omits ccy.
     expect(reportParams(spy, "USD")).toEqual({ range: "3Y", model: "ff6" });
     expect(reportParams(spy)).toEqual({ range: "3Y", model: "ff6" });
     expect(downloadHref(spy)).toBe("/api/report/SPY/html?range=3Y&model=ff6");
@@ -29,13 +29,13 @@ describe("requests carry the reference currency", () => {
 
   it("sends the record's currency always and ccy=EUR in the euro view of an upload", () => {
     const file = new File(["date,return\n"], "r.csv");
-    const usd = uploadBody({ file, name: "", grossNet: "" });
-    expect(usd.get("record_currency")).toBe("USD");
-    expect(usd.has("ccy")).toBe(false);
-    const eur = uploadBody({ file, name: "", grossNet: "", recordCurrency: "EUR", ccy: "EUR" });
+    const inr = uploadBody({ file, name: "", grossNet: "" });
+    expect(inr.get("record_currency")).toBe("INR");
+    expect(inr.has("ccy")).toBe(false);
+    const eur = uploadBody({ file, name: "", grossNet: "", recordCurrency: "EUR", ccy: "EUR", factorSet: "us" });
     expect(eur.get("record_currency")).toBe("EUR");
     expect(eur.get("ccy")).toBe("EUR");
-    const mixed = uploadBody({ file, name: "", grossNet: "", recordCurrency: "EUR", ccy: "USD" });
+    const mixed = uploadBody({ file, name: "", grossNet: "", recordCurrency: "EUR", ccy: "USD", factorSet: "us" });
     expect(mixed.get("record_currency")).toBe("EUR");
     expect(mixed.has("ccy")).toBe(false);
   });
@@ -55,7 +55,9 @@ describe("reading the currency fields of a report and a library line", () => {
     expect(reportCurrency(mockReport)).toBe("USD");
     const eur = { ...mockReport, currency: { reference: "EUR", fx_source: "a", rate_source: "b", notes: [] } };
     expect(reportCurrency(eur as typeof mockReport)).toBe("EUR");
-    expect(currencyOf({ ...mockReport, currency: { reference: "JPY" } } as unknown as typeof mockReport)).toBeNull();
+    expect(currencyOf({ ...mockReport, currency: { reference: "JPY" } } as unknown as typeof mockReport)).toEqual({
+      reference: "JPY",
+    });
   });
 
   it("reads the optional hedge booleans", () => {

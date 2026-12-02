@@ -50,34 +50,35 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("currency state", () => {
-  it("defaults to USD and sends no ccy", async () => {
+  it("defaults to INR and sends no ccy", async () => {
     renderAt("/?t=SPY&range=3Y");
     await screen.findByTestId("report-ticker");
-    expect(radio("USD").checked).toBe(true);
+    expect(radio("INR").checked).toBe(true);
+    expect(radio("USD").checked).toBe(false);
     expect(radio("EUR").checked).toBe(false);
-    expect(requests).toContain("/api/report/SPY?range=3Y&model=ff6");
-    expect(document.querySelector(".topbar .ccy-chip")?.textContent).toBe("USD");
+    expect(requests).toContain("/api/report/SPY?range=3Y&model=carhart&factor_set=india");
+    expect(document.querySelector(".topbar .ccy-chip")?.textContent).toBe("INR");
   });
 
-  it("lets ccy=EUR in the URL win over a stored USD, and sends ccy=EUR", async () => {
-    window.localStorage.setItem(CURRENCY_KEY, "USD");
+  it("lets ccy=EUR in the URL win over a stored INR, and sends ccy=EUR", async () => {
+    window.localStorage.setItem(CURRENCY_KEY, "INR");
     renderAt("/?t=SPY&range=3Y&ccy=EUR");
     await screen.findByTestId("report-ticker");
     expect(radio("EUR").checked).toBe(true);
-    expect(requests).toContain("/api/report/SPY?range=3Y&model=ff6&ccy=EUR");
-    expect(requests).toContain("/api/report/SPY/ranges?ccy=EUR");
+    expect(requests).toContain("/api/report/SPY?range=3Y&model=carhart&ccy=EUR&factor_set=india");
+    expect(requests).toContain("/api/report/SPY/ranges?ccy=EUR&factor_set=india");
     expect(window.location.search).toBe("?t=SPY&range=3Y&ccy=EUR");
     expect(document.querySelector(".topbar .ccy-chip")?.textContent).toBe("EUR");
-    expect(screen.getByTestId("report-download").textContent).toBe("/api/report/SPY/html?range=3Y&model=ff6&ccy=EUR");
+    expect(screen.getByTestId("report-download").textContent).toBe("/api/report/SPY/html?range=3Y&model=carhart&ccy=EUR&factor_set=india");
   });
 
-  it("lets ccy=USD in the URL win over a stored EUR", async () => {
+  it("lets ccy=INR in the URL win over a stored EUR", async () => {
     window.localStorage.setItem(CURRENCY_KEY, "EUR");
-    renderAt("/?t=SPY&range=3Y&ccy=USD");
+    renderAt("/?t=SPY&range=3Y&ccy=INR");
     await screen.findByTestId("report-ticker");
-    expect(radio("USD").checked).toBe(true);
-    expect(requests).toContain("/api/report/SPY?range=3Y&model=ff6");
-    expect(requests).toContain("/api/report/SPY/ranges");
+    expect(radio("INR").checked).toBe(true);
+    expect(requests).toContain("/api/report/SPY?range=3Y&model=carhart&factor_set=india");
+    expect(requests).toContain("/api/report/SPY/ranges?factor_set=india");
   });
 
   it("falls back to the stored choice when the URL says nothing", async () => {
@@ -85,7 +86,7 @@ describe("currency state", () => {
     renderAt("/?t=SPY&range=3Y");
     await screen.findByTestId("report-ticker");
     expect(radio("EUR").checked).toBe(true);
-    expect(requests).toContain("/api/report/SPY?range=3Y&model=ff6&ccy=EUR");
+    expect(requests).toContain("/api/report/SPY?range=3Y&model=carhart&ccy=EUR&factor_set=india");
   });
 
   it("works when browser storage throws", async () => {
@@ -97,10 +98,10 @@ describe("currency state", () => {
     });
     renderAt("/?t=SPY&range=3Y");
     await screen.findByTestId("report-ticker");
-    expect(radio("USD").checked).toBe(true);
+    expect(radio("INR").checked).toBe(true);
     fireEvent.click(radio("EUR"));
     expect(radio("EUR").checked).toBe(true);
-    await waitFor(() => expect(reportRequests()).toContain("/api/report/SPY?range=3Y&model=ff6&ccy=EUR"));
+    await waitFor(() => expect(reportRequests()).toContain("/api/report/SPY?range=3Y&model=carhart&ccy=EUR&factor_set=india"));
   });
 });
 
@@ -129,11 +130,11 @@ describe("switching the currency", () => {
     expect(window.location.search).toBe("?t=SPY&range=3Y&ccy=EUR");
     expect(window.localStorage.getItem(CURRENCY_KEY)).toBe("EUR");
     await waitFor(() => expect(screen.getByTestId("report-ccy").textContent).toBe("EUR"));
-    expect(reportRequests()).toContain("/api/report/SPY?range=3Y&model=ff6&ccy=EUR");
-    // Back to USD: the parameter leaves the URL and the stored choice follows.
-    fireEvent.click(radio("USD"));
+    expect(reportRequests()).toContain("/api/report/SPY?range=3Y&model=carhart&ccy=EUR&factor_set=india");
+    // Back to INR: the parameter leaves the URL and the stored choice follows.
+    fireEvent.click(radio("INR"));
     expect(window.location.search).toBe("?t=SPY&range=3Y");
-    expect(window.localStorage.getItem(CURRENCY_KEY)).toBe("USD");
+    expect(window.localStorage.getItem(CURRENCY_KEY)).toBe("INR");
     await waitFor(() => expect(screen.getByTestId("report-ccy").textContent).toBe("none"));
   });
 });
@@ -159,8 +160,8 @@ describe("track record", () => {
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatch(/name="record_currency"\r\n\r\nEUR\r\n/);
     expect(bodies[0]).toMatch(/name="ccy"\r\n\r\nEUR\r\n/);
-    // Switching back to USD reruns the same record without ccy.
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Currency" })).getByRole("radio", { name: "USD" }));
+    // Switching back to INR reruns the same record without ccy.
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Currency" })).getByRole("radio", { name: "INR" }));
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toMatch(/name="record_currency"\r\n\r\nEUR\r\n/);
     expect(bodies[1]).not.toMatch(/name="ccy"/);

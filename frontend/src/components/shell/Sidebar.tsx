@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import type { FactorReport } from "../../api/types";
-import { Icon, Mark } from "./icons";
+import { Icon } from "./icons";
 import { useTheme } from "../../state/theme";
 import { SectionNav } from "./SectionNav";
 import { ThemeSwitch } from "./ThemeSwitch";
@@ -25,9 +25,9 @@ export function Sidebar({ ref, open, root, report, onClose, onNavigate, children
     <aside ref={ref} className="sidebar" id="sidebar" aria-label="Controls and sections">
       <div className="side-scroll">
         <div className="side-top">
-          <span className="mark">
-            <Mark />
-            <span translate="no">factordesk</span>
+          <span className="mark flex items-baseline gap-2" translate="no">
+            <span className="font-crest text-[1.25rem] tracking-[0.14em] leading-none">CREST</span>
+            <span className="text-[0.72rem] uppercase tracking-[0.12em] opacity-70">Factor Desk</span>
           </span>
           {open ? (
             <button type="button" className="drawer-close" onClick={onClose}>

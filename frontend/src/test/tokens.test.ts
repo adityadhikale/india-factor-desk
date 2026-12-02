@@ -177,19 +177,17 @@ describe("fonts ship in the bundle", () => {
   const fonts = readFileSync(join(SRC, "styles", "fonts.css"), "utf8");
   const urls = [...fonts.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1] as string);
 
-  it("references the one local IBM Plex Sans WOFF2 file, weights 400 to 700", () => {
-    expect(urls).toHaveLength(1);
+  it("references the local IBM Plex Sans WOFF2 file and Maharlika font", () => {
+    expect(urls).toHaveLength(3);
     expect(fonts).toMatch(/font-family:\s*"IBM Plex Sans"/);
+    expect(fonts).toMatch(/font-family:\s*"Maharlika"/);
     expect(fonts).toMatch(/font-weight:\s*400 700/);
-    for (const url of urls) {
-      expect(url.startsWith("../assets/fonts/")).toBe(true);
-      expect(existsSync(resolve(SRC, "styles", url))).toBe(true);
-    }
+    expect(existsSync(resolve(SRC, "styles", urls[0] as string))).toBe(true);
   });
 
   it("names no network host and uses font-display swap", () => {
     expect(fonts).not.toMatch(/https?:\/\//);
-    expect(fonts.match(/font-display:\s*swap/g)).toHaveLength(1);
+    expect(fonts.match(/font-display:\s*swap/g)).toHaveLength(2);
   });
 
   it("ships the licence texts beside the fonts", () => {

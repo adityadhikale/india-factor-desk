@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { FactorReport } from "../../api/types";
 import type { Currency } from "../../state/currency";
+import { FACTOR_SET_LABELS } from "../../state/factorSet";
 import type { FactorSet } from "../../state/factorSet";
 import "../../styles/shell.css";
-import { Icon, Mark } from "./icons";
+import { Icon } from "./icons";
 import { Sidebar } from "./Sidebar";
 
 export interface ShellProps {
@@ -103,15 +104,15 @@ export function Shell({ sidebar, report, ticker = null, currency, factorSet, chi
           <Icon name="menu" />
           <span className="vh">Menu</span>
         </button>
-        <span className="mark">
-          <Mark />
-          <span translate="no">factordesk</span>
+        <span className="mark flex items-baseline gap-2" translate="no">
+          <span className="font-crest text-[1.1rem] tracking-[0.14em] leading-none">CREST</span>
+          <span className="text-[0.68rem] uppercase tracking-[0.12em] opacity-70">Factor Desk</span>
         </span>
-        {ticker || currency || factorSet === "europe" ? (
+        {ticker || currency || factorSet ? (
           <p className="where" translate="no">
             {ticker}
             {currency ? <span className={currency === "EUR" ? "ccy-chip eur" : "ccy-chip"}>{currency}</span> : null}
-            {factorSet === "europe" ? <span className="set-chip">Europe</span> : null}
+            {factorSet ? <span className="set-chip">{FACTOR_SET_LABELS[factorSet]}</span> : null}
           </p>
         ) : null}
       </header>
@@ -131,7 +132,7 @@ export function Shell({ sidebar, report, ticker = null, currency, factorSet, chi
       >
         {sidebar}
       </Sidebar>
-      <div className="canvas" id="report" ref={setCanvas} tabIndex={-1} inert={open}>
+      <div className="canvas canvas-fade" id="report" ref={setCanvas} tabIndex={-1} inert={open}>
         {children}
       </div>
     </div>

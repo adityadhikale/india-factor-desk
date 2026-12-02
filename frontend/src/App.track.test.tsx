@@ -126,7 +126,7 @@ describe("track-record upload", () => {
     fireEvent.click(screen.getByRole("button", { name: "Factor it" }));
     expect(await screen.findByTestId("report-ticker")).toHaveProperty("textContent", "Example Fund");
     expect(screen.getByTestId("report-download").textContent).toBe("null");
-    expect(seen).toEqual([{ file: "record.csv", name: "Example Fund", grossNet: "net", model: "ff6" }]);
+    expect(seen).toEqual([{ file: "record.csv", name: "Example Fund", grossNet: "net", model: "carhart" }]);
     // Nothing is remembered: no recent ticker, no stored report.
     expect(window.localStorage.getItem(RECENT_KEY)).toBeNull();
     expect(window.location.search).toBe("?m=track");
@@ -151,17 +151,17 @@ describe("track-record upload", () => {
     chooseFile(csv());
     fireEvent.click(screen.getByRole("button", { name: "Factor it" }));
     await screen.findByTestId("report-ticker");
-    expect(seen).toEqual([{ file: "record.csv", name: null, grossNet: null, model: "ff6" }]);
+    expect(seen).toEqual([{ file: "record.csv", name: null, grossNet: null, model: "carhart" }]);
   });
 
-  it("sends model=ff5 when the URL asks for FF5, and keeps it in the URL", async () => {
+  it("sends model=ff3 when the URL asks for FF3, and keeps it in the URL", async () => {
     answerUpload();
-    renderAt("/?m=track&model=ff5");
+    renderAt("/?m=track&model=ff3");
     chooseFile(csv());
     fireEvent.click(screen.getByRole("button", { name: "Factor it" }));
     await screen.findByTestId("report-ticker");
-    expect(seen).toEqual([{ file: "record.csv", name: null, grossNet: null, model: "ff5" }]);
-    expect(window.location.search).toBe("?m=track&model=ff5");
+    expect(seen).toEqual([{ file: "record.csv", name: null, grossNet: null, model: "ff3" }]);
+    expect(window.location.search).toBe("?m=track&model=ff3");
   });
 
   it("asks for a file before it sends anything", () => {

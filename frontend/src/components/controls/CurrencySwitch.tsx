@@ -10,15 +10,15 @@ export interface CurrencySwitchProps {
 /** What the euro view changes: a tooltip on the label, and hidden text for screen readers. */
 export const CURRENCY_NOTE = "Returns, factors and cash in EUR. US bond lines are hedged to EUR.";
 
-/**
- * The reference currency as a USD | EUR segmented control under the mode switch, built like the
- * mode switch (native radios, so arrow keys work). In the euro view the label has a dotted underline
- * and shows what changes on mouse-over (title); screen readers read it as the description of the group.
- */
+const CURRENCY_NOTES: Partial<Record<Currency, string>> = {
+  INR: "Returns, factors and cash in INR (IIMA 91-day T-bill).",
+  EUR: CURRENCY_NOTE,
+};
+
 export function CurrencySwitch({ currency, onSelect }: CurrencySwitchProps) {
   const labelId = useId();
   const noteId = useId();
-  const note = currency === "EUR" ? CURRENCY_NOTE : null;
+  const note = CURRENCY_NOTES[currency] ?? null;
   return (
     <>
       <div className="ccy-row">

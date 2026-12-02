@@ -553,7 +553,7 @@ describe("ControlsStrip", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onCommit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toBe(
-      "BRK B is not a valid ticker. Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B).",
+      "BRK B is not a valid ticker. Use 1 to 20 letters, digits or . ^ = & - (for example RELIANCE.NS, M&M.NS, or SPY).",
     );
     fireEvent.change(input, { target: { value: "BRK-B" } });
     expect(screen.queryByRole("alert")).toBeNull();

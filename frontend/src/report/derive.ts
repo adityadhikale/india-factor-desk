@@ -49,7 +49,12 @@ export function countWord(n: number): string {
 /** The number of factors of the report's model: 5 for FF5, 6 for FF6 (from the fit, else the model). */
 export function factorCount(report: FactorReport): number {
   const n = report.regression.factors.length;
-  return n > 0 ? n : report.model === "ff6" ? 6 : 5;
+  if (n > 0) return n;
+  const model = report.model as string | null | undefined;
+  if (model === "ff6") return 6;
+  if (model === "carhart") return 4;
+  if (model === "ff3") return 3;
+  return 5;
 }
 
 /** Standard footnote texts for `keys`, without the one shown in the open (default L-DESC). */

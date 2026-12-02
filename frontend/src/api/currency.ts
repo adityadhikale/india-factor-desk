@@ -8,15 +8,15 @@ import type { Currency } from "../state/currency";
 /** The optional top-level `currency` of a report: absent in the USD view. */
 export type ReportCurrency = CurrencyInfo;
 
-/** The currency block of a report, or null (always null in the USD view). */
+/** The currency block of a report, or null when in USD without conversion. */
 export function currencyOf(report: FactorReport): ReportCurrency | null {
   const value = report.currency;
-  return value && (value.reference as string) === "EUR" ? value : null;
+  return value && value.reference !== "USD" ? value : value ?? null;
 }
 
 /** The reference currency a report is in: its `currency.reference`, else USD. */
 export function reportCurrency(report: FactorReport): Currency {
-  return currencyOf(report)?.reference === "EUR" ? "EUR" : "USD";
+  return report.currency?.reference ?? "USD";
 }
 
 /** The hedge facts of a library line. */

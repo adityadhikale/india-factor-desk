@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { LibraryLine } from "../../api/types";
+import type { Currency } from "../../state/currency";
 import { dateShort } from "../../format";
 import { checks, classTotals, earliestCommonStart, lineCount, runnable } from "../../portfolio/composer";
 import type { CheckTone } from "../../portfolio/composer";
@@ -19,7 +20,7 @@ export interface LivePanelProps {
   onNormalise: () => void;
   onRemainderToCash: () => void;
   /** The reference currency: unallocated weight is held as cash of that currency. */
-  currency: "USD" | "EUR";
+  currency: Currency;
   onRun: () => void;
 }
 

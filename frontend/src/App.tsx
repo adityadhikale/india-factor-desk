@@ -10,6 +10,7 @@ import {
   reportProgressKey,
   toApiError,
   useFactorStatus,
+  useFundSuggestions,
   useRanges,
   useRefreshFactors,
   useReport,
@@ -31,7 +32,7 @@ import { RerunBar } from "./components/report/RerunBar";
 import { RunAnnouncer } from "./components/report/RunAnnouncer";
 import { ReportView } from "./components/report/ReportView";
 import { Shell } from "./components/shell/Shell";
-import { useCurrency } from "./state/currency";
+import { defaultCurrencyForSet, useCurrency } from "./state/currency";
 import { useFactorSetNote } from "./state/factorSetNote";
 import type { FactorSet } from "./state/factorSet";
 import { addRecent, useRecent } from "./state/recent";
@@ -68,21 +69,22 @@ function focusTicker(): void {
 
 function Dashboard() {
   const [state, commit] = useUrlState();
-  const [currency, setCurrency] = useCurrency(state.ccy, commit);
   const factorSet = state.fs;
+  const [currency, setCurrency] = useCurrency(state.ccy, commit, defaultCurrencyForSet(factorSet));
   const [query, setQuery] = useState("");
   const [refreshMessage, setRefreshMessage] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const recent = useRecent();
-  const factors = useFactorStatus();
+  const factors = useFactorStatus(factorSet);
   const suggestions = useTickerSuggestions(query);
+  const fundSuggestions = useFundSuggestions(query);
   // In the track-record and portfolio modes no ticker is requested, whatever `t` says.
   const track = state.mode === "track";
   const portfolio = state.mode === "portfolio";
   const tickerState = track || portfolio ? { ...state, ticker: null } : state;
   const ranges = useRanges(tickerState.ticker, currency, factorSet);
   const report = useReport(tickerState, currency);
-  const refresh = useRefreshFactors(setRefreshMessage);
+  const refresh = useRefreshFactors(setRefreshMessage, factorSet);
   const upload = useUploadReport();
 
   // What is on screen: the new report, or the previous one while the next request runs or fails.
@@ -99,7 +101,7 @@ function Dashboard() {
   const [setNote, noteSet] = useFactorSetNote(pending);
   const chooseFactorSet = (next: FactorSet) => {
     noteSet(next);
-    commit({ fs: next });
+    commit({ fs: next, ccy: null });
   };
   const title = track ? upload.variables?.name.trim() || TRACK_TITLE : (state.ticker ?? "");
 
@@ -236,6 +238,7 @@ function Dashboard() {
               state={state}
               recent={recent}
               suggestions={suggestions.data?.items ?? []}
+              funds={fundSuggestions.data?.items ?? []}
               ranges={state.ticker === null ? undefined : ranges.data}
               factorStatus={factors.data}
               report={shown}
