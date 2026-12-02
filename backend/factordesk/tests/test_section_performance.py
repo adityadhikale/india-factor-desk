@@ -129,7 +129,7 @@ def test_tp27_older_files_load_without_the_field() -> None:
     payload = json.loads(MOCK.read_text(encoding="utf-8"))
     del payload["performance"]
     old = FactorReport.model_validate_json(json.dumps(payload))
-    assert old.performance is None and old.schema_version == "4"
+    assert old.performance is None and old.schema_version == "5"
 
 
 def test_tp28_parts_are_present_exactly_when_ok() -> None:
