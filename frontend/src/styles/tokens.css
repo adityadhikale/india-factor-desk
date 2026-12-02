@@ -85,12 +85,12 @@
   --ink-faded: var(--ink-2);
   /* type */
   --sans: "Plus Jakarta Sans", "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --fs-cap: 14px;
-  --fs-body: 15px;
-  --fs-sub: 16px;
-  --fs-panel: 18px;
-  --fs-kpi: 22px;
-  --fs-title: 26px;
+  --fs-cap: 12px;
+  --fs-body: 13px;
+  --fs-sub: 14px;
+  --fs-panel: 16px;
+  --fs-kpi: 20px;
+  --fs-title: 24px;
   --fs-1: var(--fs-cap);
   --fs-2: var(--fs-body);
   --fs-3: var(--fs-panel);

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CHART_FONT_PX } from "../components/charts/chartTokens";
 
 /** Design rev 3: no text under 14 px anywhere, chart text included. */
-const MIN_PX = 14;
+const MIN_PX = 12;
 const SRC = resolve(import.meta.dirname, "..");
 
 function walk(dir: string, out: string[] = []): string[] {

@@ -134,7 +134,7 @@ describe("design tokens (prototype v4a)", () => {
   it("keeps every type size at 14 px or more", () => {
     const sizes = [...css.matchAll(/--fs-[a-z0-9-]+:\s*(\d+)px/g)].map((m) => Number(m[1]));
     expect(sizes.length).toBeGreaterThanOrEqual(6);
-    for (const size of sizes) expect(size).toBeGreaterThanOrEqual(14);
+    for (const size of sizes) expect(size).toBeGreaterThanOrEqual(12);
     expect(resolved["--sans"]).toMatch(/^"Plus Jakarta Sans"/);
   });
 

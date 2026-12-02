@@ -105,8 +105,8 @@ export function Shell({ sidebar, report, ticker = null, currency, factorSet, chi
           <span className="vh">Menu</span>
         </button>
         <span className="mark flex items-baseline gap-2" translate="no">
-          <span className="font-crest text-[1.15rem] tracking-[0.14em] leading-none text-[var(--rail-cyan)]">CREST</span>
-          <span className="text-[0.68rem] uppercase tracking-[0.12em] opacity-60">Factor Desk</span>
+          <span className="font-crest text-[1.5rem] tracking-[0.16em] leading-none text-[var(--rail-cyan)]">CREST</span>
+          <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-[var(--rail-2)]">Factor Desk</span>
         </span>
         {ticker || currency || factorSet ? (
           <p className="where" translate="no">

@@ -25,9 +25,9 @@ export function Sidebar({ ref, open, root, report, onClose, onNavigate, children
     <aside ref={ref} className="sidebar" id="sidebar" aria-label="Controls and sections">
       <div className="side-scroll">
         <div className="side-top">
-          <span className="mark flex items-baseline gap-2" translate="no">
-            <span className="font-crest text-[1.35rem] tracking-[0.14em] leading-none text-[var(--rail-cyan)]">CREST</span>
-            <span className="text-[0.7rem] uppercase tracking-[0.12em] opacity-60">Factor Desk</span>
+          <span className="mark flex flex-col items-start gap-1" translate="no">
+            <span className="font-crest text-[2rem] tracking-[0.18em] leading-none text-[var(--rail-cyan)]">CREST</span>
+            <span className="text-[10px] font-medium uppercase tracking-[0.24em] text-[var(--rail-2)]">Factor Desk</span>
           </span>
           {open ? (
             <button type="button" className="drawer-close" onClick={onClose}>
