@@ -49,7 +49,7 @@ beforeEach(() => {
 describe("landing", () => {
   it("shows the strip with focus in the search field, the factor-data line and one sentence", async () => {
     renderAt("/");
-    expect(screen.getByText("Type a ticker and press Factor it, for example SPY.")).toBeTruthy();
+    expect(screen.getByText("Type a ticker and press Factor it, for example RELIANCE.NS, MF:120505, or SPY.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Ticker" }));
     expect(await screen.findByText("Factor data ends 30 Sep 2026, so later dates cannot be chosen.")).toBeTruthy();
     expect(reportCalls()).toEqual([]);
@@ -70,8 +70,8 @@ describe("first load", () => {
   it("shows the page frame with the ticker from the URL, then the report", async () => {
     renderAt("/?t=SPY&range=3Y");
     // The page shows from the first step event, or at once when the stream is not there (here: a 404).
-    await screen.findByText("Building the report for SPY");
-    const frame = screen.getByTestId("loading-frame");
+    const heading = await screen.findByText("Building the report for SPY");
+    const frame = heading.closest("[data-testid='loading-frame']") as HTMLElement;
     expect(frame.getAttribute("aria-busy")).toBe("true");
     expect(frame.querySelector(".ticker")?.textContent).toBe("SPY");
     expect(frame.querySelectorAll(".abar > div")).toHaveLength(4);
@@ -82,24 +82,24 @@ describe("first load", () => {
 
     expect(await screen.findByTestId("report-ticker")).toHaveProperty("textContent", "SPY");
     expect(screen.queryByTestId("loading-frame")).toBeNull();
-    expect(requests).toContain("/api/report/SPY?range=3Y&model=ff6");
-    expect(requests).toContain("/api/report/SPY/ranges");
+    expect(requests).toContain("/api/report/SPY?range=3Y&model=carhart&factor_set=india");
+    expect(requests).toContain("/api/report/SPY/ranges?factor_set=india");
   });
 
-  it("opens a ticker without range and model on 10Y and FF6, and always sends the model", async () => {
+  it("opens a ticker without range and model on 10Y and Carhart, and always sends the model", async () => {
     renderAt("/?t=SPY");
     await screen.findByTestId("report-ticker");
     expect(window.location.search).toBe("?t=SPY");
-    expect(requests).toContain("/api/report/SPY?range=10Y&model=ff6");
+    expect(requests).toContain("/api/report/SPY?range=10Y&model=carhart&factor_set=india");
     expect(screen.getByRole("radio", { name: "10Y" })).toHaveProperty("checked", true);
     expect(screen.queryByRole("group", { name: "Factor model" })).toBeNull();
   });
 
   it("keeps an old URL with explicit params: its range and model are requested as written", async () => {
-    renderAt("/?t=SPY&range=FULL&model=ff5&win=126&stats=1");
+    renderAt("/?t=SPY&range=FULL&model=ff3&win=126&stats=1");
     await screen.findByTestId("report-ticker");
-    expect(window.location.search).toBe("?t=SPY&range=FULL&win=126&stats=1&model=ff5");
-    expect(requests).toContain("/api/report/SPY?range=FULL&model=ff5");
+    expect(window.location.search).toBe("?t=SPY&range=FULL&win=126&stats=1&model=ff3");
+    expect(requests).toContain("/api/report/SPY?range=FULL&model=ff3&factor_set=india");
     expect(screen.getByRole("radio", { name: "Full history" })).toHaveProperty("checked", true);
     expect(screen.queryByRole("group", { name: "Factor model" })).toBeNull();
   });
@@ -107,9 +107,9 @@ describe("first load", () => {
   it("passes custom dates through and points the download at the same range", async () => {
     renderAt("/?t=SPY&start=2023-01-01&end=2026-09-30");
     await screen.findByTestId("report-ticker");
-    expect(requests).toContain("/api/report/SPY?start=2023-01-01&end=2026-09-30&model=ff6");
+    expect(requests).toContain("/api/report/SPY?start=2023-01-01&end=2026-09-30&model=carhart&factor_set=india");
     expect(screen.getByRole("link", { name: "Download report" }).getAttribute("href")).toBe(
-      "/api/report/SPY/html?start=2023-01-01&end=2026-09-30&model=ff6",
+      "/api/report/SPY/html?start=2023-01-01&end=2026-09-30&model=carhart&factor_set=india",
     );
   });
 
@@ -257,7 +257,7 @@ describe("committing changes", () => {
     await screen.findByTestId("report-ticker");
     fireEvent.click(screen.getByRole("radio", { name: "Full history" }));
     expect(window.location.search).toBe("?t=SPY&range=FULL");
-    await waitFor(() => expect(requests).toContain("/api/report/SPY?range=FULL&model=ff6"));
+    await waitFor(() => expect(requests).toContain("/api/report/SPY?range=FULL&model=carhart&factor_set=india"));
   });
 
   it("commits custom dates, which clears the chip", async () => {
@@ -270,7 +270,7 @@ describe("committing changes", () => {
     for (const radio of within(screen.getByRole("group", { name: "Date range" })).getAllByRole("radio")) {
       expect((radio as HTMLInputElement).checked).toBe(false);
     }
-    await waitFor(() => expect(requests).toContain("/api/report/SPY?start=2025-01-02&end=2026-09-30&model=ff6"));
+    await waitFor(() => expect(requests).toContain("/api/report/SPY?start=2025-01-02&end=2026-09-30&model=carhart&factor_set=india"));
   });
 
   it("writes the rolling window to the URL", async () => {
@@ -374,7 +374,7 @@ describe("factor data refresh", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Check for newer factor data" }));
     expect(await screen.findByText("Factor data updated. It now ends 30 Oct 2026.")).toBeTruthy();
     await waitFor(() => expect(reportCalls().length).toBeGreaterThan(calls));
-    expect(requests.filter((r) => r === "/api/report/SPY/ranges").length).toBeGreaterThan(1);
+    expect(requests.filter((r) => r === "/api/report/SPY/ranges?factor_set=india").length).toBeGreaterThan(1);
     expect(screen.getByText("Factor data ends 30 Oct 2026, so later dates cannot be chosen.")).toBeTruthy();
   });
 

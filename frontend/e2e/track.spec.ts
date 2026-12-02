@@ -32,7 +32,7 @@ test("track record upload on the fake backend", async ({ page }) => {
   });
 
   // No mode in the URL means the ticker mode; the old landing page is unchanged.
-  await page.goto("/");
+  await page.goto("/?fs=us");
   await expect(page.getByRole("radio", { name: "Ticker" })).toBeChecked();
   await expect(page.getByRole("combobox", { name: "Ticker" })).toBeVisible();
 

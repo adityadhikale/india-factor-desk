@@ -54,7 +54,7 @@ describe("the top-bar chip", () => {
         <p>page</p>
       </Shell>,
     );
-    expect(container.querySelector(".topbar .set-chip")).toBeNull();
+    expect(container.querySelector(".topbar .set-chip")?.textContent).toBe("US");
   });
 });
 

@@ -128,7 +128,7 @@ describe("the portfolio mode", () => {
 
   it("runs with the tree, the cost, the model and the range, then folds the composer above the report", async () => {
     mockPortfolioApi();
-    renderAt("/?m=portfolio&range=5Y&model=ff5");
+    renderAt("/?m=portfolio&range=5Y&model=ff3");
     await createFrom("60/40", "Folded");
     const live = within(screen.getByRole("complementary", { name: "Live portfolio check" }));
     fireEvent.change(live.getByLabelText("Trading cost"), { target: { value: "25" } });
@@ -138,7 +138,7 @@ describe("the portfolio mode", () => {
     const sent = bodies[0];
     // The body is the tree itself, with the cost inside it; the model and the range are in the query.
     expect(sent?.tree).toMatchObject({ version: 1, name: "Folded", cost_bps: 25 });
-    expect(sent?.query).toEqual({ model: "ff5", range: "5Y" });
+    expect(sent?.query).toEqual({ model: "ff3", range: "5Y" });
     const fold = within(screen.getByRole("group", { name: "Portfolio summary" }));
     expect(fold.getByText("Folded")).toBeTruthy();
     expect(fold.getByText("2 lines")).toBeTruthy();

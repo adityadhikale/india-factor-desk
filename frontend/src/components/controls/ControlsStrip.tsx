@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FactorDataStatus, FactorReport, RangeOptions, TickerSuggestion } from "../../api/types";
+import type { AmfiFundItem, FactorDataStatus, FactorReport, RangeOptions, TickerSuggestion } from "../../api/types";
 import { checkTicker, DEFAULT_RANGE } from "../../state/url";
 import type { Preset, UrlState } from "../../state/url";
 import { AnalysedRange } from "./AnalysedRange";
@@ -15,6 +15,8 @@ export interface ControlsStripProps {
   recent: string[];
   /** Server suggestions for the text being typed. */
   suggestions: TickerSuggestion[];
+  /** AMFI growth mutual-fund matches for the text being typed. */
+  funds?: AmfiFundItem[];
   /** Availability of each preset for the current ticker. */
   ranges: RangeOptions | undefined;
   factorStatus: FactorDataStatus | undefined;
@@ -32,6 +34,7 @@ export interface ControlsStripProps {
   onQueryChange: (query: string) => void;
   /** Commit a change: submit a ticker, pick a chip, complete a date. App pushes a history entry. */
   onCommit: (patch: Partial<UrlState>) => void;
+  onCancel?: (() => void) | undefined;
   onRefreshFactors: () => void;
 }
 
@@ -53,6 +56,7 @@ export function ControlsStrip({
   state,
   recent,
   suggestions,
+  funds = [],
   ranges,
   factorStatus,
   report,
@@ -62,6 +66,7 @@ export function ControlsStrip({
   refreshMessage,
   onQueryChange,
   onCommit,
+  onCancel,
   onRefreshFactors,
 }: ControlsStripProps) {
   const [tickerError, setTickerError] = useState<string | null>(null);
@@ -77,9 +82,11 @@ export function ControlsStrip({
           value={state.ticker ?? ""}
           recent={recent}
           suggestions={suggestions}
+          funds={funds}
           error={tickerError}
           focusOnMount={state.ticker === null}
           busy={busy}
+          onCancel={onCancel}
           progress={progress}
           onQueryChange={(query) => {
             setTickerError(null);

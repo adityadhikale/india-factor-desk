@@ -44,7 +44,9 @@ export function BacktestCard({ section, currency = "USD" }: { section: Portfolio
     <section className="panel sumcard" aria-labelledby="backtest-title" id="backtest" data-testid="backtest-card">
       <div className="panel-head">
         <h2 id="backtest-title">Backtest</h2>
-        <div className="pm">Monthly rebalancing, in {currency === "EUR" ? "euros" : "US dollars"}</div>
+        <div className="pm">
+          Monthly rebalancing, in {currency === "INR" ? "Indian rupees" : currency === "EUR" ? "euros" : "US dollars"}
+        </div>
       </div>
       <dl className="kv">
         {rows.map(([term, value]) => (

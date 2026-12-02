@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const FIRST_REPORT_MS = 120_000;
 
 // A range no other spec asks for, so the report is computed (not cached) and its steps are streamed.
-const FRESH = "/?t=SYN&start=2017-03-01&end=2019-06-01";
+const FRESH = "/?t=SYN&start=2017-03-01&end=2019-06-01&fs=us";
 
 test("Factor it shows the steps of the run, then opens the report", async ({ page }) => {
   await page.goto(FRESH);
@@ -24,7 +24,7 @@ test("Factor it shows the steps of the run, then opens the report", async ({ pag
 });
 
 test("a run that fails shows the step that stopped, and Change ticker moves focus to the field", async ({ page }) => {
-  await page.goto("/?t=SYN&start=2018-01-02&end=2018-03-01");
+  await page.goto("/?t=SYN&start=2018-01-02&end=2018-03-01&fs=us");
   const failed = page.getByTestId("report-error");
   await expect(failed).toBeVisible({ timeout: FIRST_REPORT_MS });
   await expect(failed).toContainText("at least 504");
@@ -37,7 +37,7 @@ test("a run that fails shows the step that stopped, and Change ticker moves focu
 });
 
 test("a re-run keeps the old report dimmed and names the new request", async ({ page }) => {
-  await page.goto("/?t=SYN&range=3Y");
+  await page.goto("/?t=SYN&range=3Y&fs=us");
   await expect(page.locator(".abar")).toBeVisible({ timeout: FIRST_REPORT_MS });
   await page.getByRole("radio", { name: "Full history" }).check();
   await expect(page.getByTestId("rerun-chip")).toContainText("Updating SYN", { timeout: FIRST_REPORT_MS });

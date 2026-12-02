@@ -10,7 +10,7 @@ import "../../styles/frame.css";
 const BAR = ["Analysis period", "Observations", "Factor data", "Benchmark"] as const;
 const LINES = ["w1", "w2", "w1", "w3", "w2", "w1", "w4"] as const;
 
-export interface PlaceholderPageProps extends Pick<StepCardProps, "view" | "headingRef"> {
+export interface PlaceholderPageProps extends Pick<StepCardProps, "view" | "headingRef" | "onCancel"> {
   mode: ReportMode;
   /** The ticker, the record's name or the portfolio's name. */
   title: string;
@@ -22,7 +22,7 @@ export interface PlaceholderPageProps extends Pick<StepCardProps, "view" | "head
  * at its final height, in the order of the registry. Placeholders carry no id and no landmark, so the
  * section list in the sidebar stays empty until the real panels exist. No spinner, no shimmer.
  */
-export function PlaceholderPage({ mode, title, view, headingRef }: PlaceholderPageProps) {
+export function PlaceholderPage({ mode, title, view, headingRef, onCancel }: PlaceholderPageProps) {
   const stats = useShowStats();
   return (
     <main className="report-region" aria-busy="true" data-testid="loading-frame">
@@ -44,7 +44,7 @@ export function PlaceholderPage({ mode, title, view, headingRef }: PlaceholderPa
           ))}
         </dl>
       </header>
-      <StepCard title={title} view={view} status="running" headingRef={headingRef} />
+      <StepCard title={title} view={view} status="running" headingRef={headingRef} onCancel={onCancel} />
       {placeholderPanels(mode).map((panel) => {
         const pair = panel.pairId === undefined ? undefined : pairClass(panel.pairId, stats);
         return (

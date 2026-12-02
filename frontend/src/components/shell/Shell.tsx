@@ -3,14 +3,17 @@ import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { FactorReport } from "../../api/types";
 import type { Currency } from "../../state/currency";
+import { FACTOR_SET_LABELS } from "../../state/factorSet";
 import type { FactorSet } from "../../state/factorSet";
 import "../../styles/shell.css";
-import { Icon, Mark } from "./icons";
+import { Icon } from "./icons";
 import { Sidebar } from "./Sidebar";
 
 export interface ShellProps {
   /** Controls placed in the sidebar above the section navigation. */
   sidebar: ReactNode;
+  /** Global navigation/switches placed in the top bar. */
+  topNav?: ReactNode;
   /** The report on screen (section badge), if any. */
   report?: FactorReport | undefined;
   /** Ticker shown in the phone top bar. */
@@ -32,7 +35,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * the sidebar is a drawer opened from the top bar: focus moves into it and is kept there, Escape
  * or the close button closes it, and focus returns to the menu button.
  */
-export function Shell({ sidebar, report, ticker = null, currency, factorSet, children }: ShellProps) {
+export function Shell({ sidebar, topNav, report, ticker = null, currency, factorSet, children }: ShellProps) {
   const [open, setOpen] = useState(false);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const aside = useRef<HTMLElement>(null);
@@ -103,15 +106,16 @@ export function Shell({ sidebar, report, ticker = null, currency, factorSet, chi
           <Icon name="menu" />
           <span className="vh">Menu</span>
         </button>
-        <span className="mark">
-          <Mark />
-          <span translate="no">factordesk</span>
+        <span className="mark flex items-baseline gap-2.5" translate="no">
+          <span className="font-crest text-[1.75rem] tracking-[0.16em] leading-none text-[var(--rail-cyan)]">CREST</span>
+          <span className="text-[10px] font-medium uppercase tracking-[0.22em] text-[var(--rail-2)]">Factor Desk</span>
         </span>
-        {ticker || currency || factorSet === "europe" ? (
-          <p className="where" translate="no">
+        {topNav ? <div className="topbar-nav">{topNav}</div> : null}
+        {ticker || currency || factorSet ? (
+          <p className={topNav ? "where mobile-only" : "where"} translate="no">
             {ticker}
             {currency ? <span className={currency === "EUR" ? "ccy-chip eur" : "ccy-chip"}>{currency}</span> : null}
-            {factorSet === "europe" ? <span className="set-chip">Europe</span> : null}
+            {factorSet ? <span className="set-chip">{FACTOR_SET_LABELS[factorSet]}</span> : null}
           </p>
         ) : null}
       </header>
@@ -131,7 +135,7 @@ export function Shell({ sidebar, report, ticker = null, currency, factorSet, chi
       >
         {sidebar}
       </Sidebar>
-      <div className="canvas" id="report" ref={setCanvas} tabIndex={-1} inert={open}>
+      <div className="canvas canvas-fade" id="report" ref={setCanvas} tabIndex={-1} inert={open}>
         {children}
       </div>
     </div>

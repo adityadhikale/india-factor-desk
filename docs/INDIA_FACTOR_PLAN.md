@@ -284,6 +284,13 @@ the set"), and `HookSpec` factor-set dimension.
   `App.factorSet`, `App.currency`, requests tests) and add `e2e/india.spec.ts`; extend
   `tests/fixtures/fake_app.py` with an India frame.
 
+**Phase 6 done (2026-12-02).** What landed:
+- Defaulted to the **India** factor set (`INR`, `Carhart`), with **US** and **Europe** selectable via `FactorSetSwitch` (`india` | `us` | `europe`) and `CurrencySwitch` (`INR` | `USD` | `EUR`).
+- Branded the shell and mobile top bar for **CREST — Factor Desk** using the `Maharlika` font-face (`/fonts/Maharlika.woff2` / `.ttf` in `frontend/public/fonts/`).
+- Installed Tailwind CSS (`@tailwindcss/vite`), `clsx`, `tailwind-merge`, `lucide-react`, and `motion` (`cn` helper in `src/lib/utils.ts`).
+- Wired per-set models (`carhart`/`ff3` for India, `ff6`/`ff5`/`ff3` for US/Europe), `MF:<scheme_code>` ticker validation and `/api/funds` AMFI suggestions in `TickerSearch`, `factorSet` in factor status/refresh queries, `INR` backtest wording, and `factorCount` for 3/4/5/6 factors.
+- Verified `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, and `npm run size` (`528.0 kB raw / 162.5 kB gzip`, within `540 / 166` budget).
+
 ## Phase 7: India-specific extras (after v1 works)
 - `data/asset_class_library.json`: INR proxies (e.g. NIFTYBEES.NS, JUNIORBEES.NS, BANKBEES.NS,
   GOLDBEES.NS, LIQUIDBEES.NS, MON100.NS) with `currency: "INR"`; portfolio mode uses the set currency.

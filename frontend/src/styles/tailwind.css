@@ -1,0 +1,6 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+.font-crest {
+  font-family: "Maharlika", Georgia, "Times New Roman", serif;
+}

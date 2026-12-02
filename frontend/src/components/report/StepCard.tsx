@@ -35,6 +35,7 @@ export interface StepCardProps {
   /** `running`: the first run is on its way. `failed`: the run stopped at the current step. */
   status: "running" | "failed";
   headingRef?: Ref<HTMLHeadingElement> | undefined;
+  onCancel?: (() => void) | undefined;
 }
 
 /**
@@ -42,7 +43,7 @@ export interface StepCardProps {
  * a word for each, so colour is never the only signal. It sits in the place of the Summary panel.
  * The list is not a live region; the announcer in the page says each step as it starts.
  */
-export function StepCard({ title, view, status, headingRef }: StepCardProps) {
+export function StepCard({ title, view, status, headingRef, onCancel }: StepCardProps) {
   const failed = status === "failed";
   const n = view.current === 0 ? 1 : view.current;
   return (
@@ -51,7 +52,14 @@ export function StepCard({ title, view, status, headingRef }: StepCardProps) {
         <h2 id="run-title" tabIndex={-1} ref={headingRef}>
           {failed ? `The report for ${title} stopped` : `Building the report for ${title}`}
         </h2>
-        {view.total > 0 ? <div className="pm">{failed ? `Stopped at step ${n} of ${view.total}` : `Step ${n} of ${view.total}`}</div> : null}
+        <div className="flex items-center gap-3">
+          {view.total > 0 ? <div className="pm">{failed ? `Stopped at step ${n} of ${view.total}` : `Step ${n} of ${view.total}`}</div> : null}
+          {!failed && onCancel ? (
+            <button type="button" className="btn-cancel" onClick={onCancel}>
+              Cancel
+            </button>
+          ) : null}
+        </div>
       </div>
       {failed ? null : <p className="q">This takes a few seconds. The report opens here.</p>}
       {!failed && view.total > 0 ? (

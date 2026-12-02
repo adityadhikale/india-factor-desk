@@ -15,3 +15,8 @@
   .axis.time .xl.keep { display: block; }
   .axis.time .xl:not(.keep) { display: none; }
 }
+@media screen and (max-width: 719px) {
+  /* The rolling table's smallest width can exceed a phone screen; scroll it inside the
+     window block instead of widening the page. */
+  #rolling .win { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+}

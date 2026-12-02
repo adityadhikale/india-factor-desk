@@ -88,6 +88,7 @@ export const handlers = [
     const q = (new URL(request.url).searchParams.get("q") ?? "").toUpperCase();
     return HttpResponse.json({ items: mockTickers.filter((t) => t.ticker.startsWith(q)) });
   }),
+  http.get("*/api/funds", () => HttpResponse.json({ items: [] })),
   http.get("*/api/report/:ticker/ranges", ({ params }) => HttpResponse.json(mockRanges(String(params["ticker"])))),
   // The default backend has no stream routes: a 404 sends the app to the plain endpoint (no step list).
   http.get("*/api/report/:ticker/stream", noStream),

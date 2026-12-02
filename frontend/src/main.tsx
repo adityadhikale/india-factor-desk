@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles/fonts.css";
 import "./styles/tokens.css";
+import "./styles/tailwind.css";
 import "./styles/report.css";
 
 const queryClient = new QueryClient();

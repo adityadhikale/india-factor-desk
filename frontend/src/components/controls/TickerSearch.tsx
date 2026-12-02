@@ -1,7 +1,7 @@
 import { useCombobox } from "downshift";
 import { useEffect, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from "react";
-import type { TickerSuggestion } from "../../api/types";
+import type { AmfiFundItem, TickerSuggestion } from "../../api/types";
 import { dateLong } from "../../format";
 import { RunButton } from "./RunButton";
 
@@ -10,6 +10,7 @@ export interface TickerSearchProps {
   value: string;
   recent: string[];
   suggestions: TickerSuggestion[];
+  funds?: AmfiFundItem[];
   /** Inline sentence for a client-side invalid ticker. */
   error: string | null;
   onQueryChange: (query: string) => void;
@@ -26,6 +27,8 @@ export interface TickerSearchProps {
   slashFocus?: boolean;
   /** A run is on its way: the button is busy and a submit does nothing. The field stays editable. */
   busy?: boolean;
+  /** Cancel the in-flight run. */
+  onCancel?: (() => void) | undefined;
   /** Fill of the busy button's line, 0 to 1. */
   progress?: number;
 }
@@ -58,6 +61,7 @@ export function TickerSearch({
   value,
   recent,
   suggestions,
+  funds = [],
   error,
   onQueryChange,
   onSubmit,
@@ -67,6 +71,7 @@ export function TickerSearch({
   submitLabel = "Factor it",
   slashFocus = true,
   busy = false,
+  onCancel,
   progress = 0,
 }: TickerSearchProps) {
   const errorId = `${inputId}-error`;
@@ -79,12 +84,20 @@ export function TickerSearch({
   const [input, setInput] = useState<HTMLInputElement | null>(null);
 
   const typed = text.trim().toUpperCase();
-  const rows: Row[] =
+  const tickerRows: Row[] =
     typed === ""
       ? recent.map((ticker) => ({ ticker, note: "recent" }))
       : suggestions
           .filter((s) => s.ticker.toUpperCase().startsWith(typed))
           .map((s) => ({ ticker: s.ticker, note: `fetched ${dateLong(s.last_fetched)}` }));
+  const fundRows: Row[] =
+    typed === ""
+      ? []
+      : funds.map((f) => ({
+          ticker: `MF:${f.scheme_code}`,
+          note: `${f.scheme_name} · Fund`,
+        }));
+  const rows: Row[] = [...tickerRows, ...fundRows];
 
   const { isOpen, highlightedIndex, getInputProps, getMenuProps, getItemProps, openMenu, closeMenu } = useCombobox<Row>({
     items: rows,
@@ -140,7 +153,8 @@ export function TickerSearch({
     autoComplete: "off",
     autoCapitalize: "characters",
     spellCheck: false,
-    maxLength: 12,
+    maxLength: 40,
+    placeholder: "RELIANCE.NS, M&M.NS, or fund…",
     "aria-invalid": error !== null,
     ...(error !== null ? { "aria-describedby": errorId } : {}),
     onFocus: () => {
@@ -203,6 +217,11 @@ export function TickerSearch({
           </ul>
         </div>
         <RunButton busy={busy} progress={progress} label={submitLabel} />
+        {busy && onCancel ? (
+          <button type="button" className="btn-cancel" onClick={onCancel}>
+            Cancel
+          </button>
+        ) : null}
       </form>
       {error !== null ? (
         <p className="ctl-err" id={errorId} role="alert">

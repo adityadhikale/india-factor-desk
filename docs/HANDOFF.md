@@ -4,7 +4,7 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-02, after Phase 5.
+Last updated: 2026-12-02, after Phase 6.
 
 ---
 
@@ -91,8 +91,8 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 | 3 | INR currency (FX, cash, listing suffixes, ticker regex) | **Done** |
 | 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | **Done** |
 | 5 | AMFI mutual-fund NAVs | **Done** |
-| 6 | Frontend | **Next** |
-| 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | Pending |
+| 6 | Frontend | **Done** |
+| 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | **Next** |
 | 8 | Own factor construction / nowcast | Pending |
 | 9 | Docs, packaging, CI | Pending |
 

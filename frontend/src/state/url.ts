@@ -20,13 +20,21 @@ export type Preset = (typeof PRESETS)[number];
 
 export type RollingWindowDays = 126 | 252;
 
-/** Factor models: FF5 and FF6 = FF5 + momentum (the dashboard default; the API default stays FF5). */
-export const MODELS = ["ff5", "ff6"] as const;
+/** Factor models: FF5/FF6 (US/Europe) and FF3/Carhart (India). */
+export const MODELS = ["ff3", "ff5", "ff6", "carhart"] as const;
 export type FactorModel = (typeof MODELS)[number];
 
-/** What the dashboard shows when the URL says nothing (owner decision of 2026-11-19). */
+export function modelsForSet(fs: FactorSet): readonly FactorModel[] {
+  return fs === "india" ? (["ff3", "carhart"] as const) : (["ff5", "ff6"] as const);
+}
+
+export function defaultModelForSet(fs: FactorSet): FactorModel {
+  return fs === "india" ? "carhart" : "ff6";
+}
+
+/** What the dashboard shows when the URL says nothing. */
 export const DEFAULT_RANGE: Preset = "10Y";
-export const DEFAULT_MODEL: FactorModel = "ff6";
+export const DEFAULT_MODEL: FactorModel = defaultModelForSet(DEFAULT_FACTOR_SET);
 
 export interface UrlState {
   /** Upper-case ticker, or null on the landing page. */
@@ -68,17 +76,21 @@ export const EMPTY_URL_STATE: UrlState = {
 
 /** The server's ticker pattern (`validate_ticker`): 1 to 12 of letters, digits and . ^ = -, not starting with a dot. */
 const TICKER_PATTERN = /^[A-Za-z0-9.^=&-]{1,20}$/;
+const MF_PATTERN = /^MF:\d{4,10}$/i;
 
 export type TickerCheck = { ok: true; ticker: string } | { ok: false; message: string };
 
 /** Client-side ticker check with the server's rule and wording (dashboard spec DB2.3). */
 export function checkTicker(text: string): TickerCheck {
   const trimmed = text.trim();
-  if (trimmed === "") return { ok: false, message: "Type a ticker first, for example SPY." };
+  if (trimmed === "") return { ok: false, message: "Type a ticker or fund first, for example RELIANCE.NS." };
+  if (MF_PATTERN.test(trimmed)) {
+    return { ok: true, ticker: trimmed.toUpperCase() };
+  }
   if (!TICKER_PATTERN.test(trimmed) || trimmed.startsWith(".")) {
     return {
       ok: false,
-      message: `${trimmed} is not a valid ticker. Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B).`,
+      message: `${trimmed} is not a valid ticker. Use 1 to 20 letters, digits or . ^ = & - (for example RELIANCE.NS, M&M.NS, or SPY).`,
     };
   }
   return { ok: true, ticker: trimmed.toUpperCase() };
@@ -86,7 +98,7 @@ export function checkTicker(text: string): TickerCheck {
 
 /** True when the text is safe to send to the suggestion endpoint (a prefix of a valid ticker). */
 export function isSuggestQuery(text: string): boolean {
-  return TICKER_PATTERN.test(text) && !text.startsWith(".");
+  return (TICKER_PATTERN.test(text) || MF_PATTERN.test(text)) && !text.startsWith(".");
 }
 
 function parsePreset(value: string | null): Preset | null {
@@ -95,10 +107,12 @@ function parsePreset(value: string | null): Preset | null {
   return (PRESETS as readonly string[]).includes(upper) ? (upper as Preset) : null;
 }
 
-function parseModel(value: string | null): FactorModel {
-  if (value === null) return DEFAULT_MODEL;
+function parseModel(value: string | null, fs: FactorSet): FactorModel {
+  const fallback = defaultModelForSet(fs);
+  if (value === null) return fallback;
   const lower = value.trim().toLowerCase();
-  return (MODELS as readonly string[]).includes(lower) ? (lower as FactorModel) : DEFAULT_MODEL;
+  const allowed = modelsForSet(fs) as readonly string[];
+  return allowed.includes(lower) ? (lower as FactorModel) : fallback;
 }
 
 function parseMode(value: string | null): Mode {
@@ -123,6 +137,7 @@ export function parseUrl(search: string): UrlState {
   const start = parseDate(params.get("start"));
   const end = parseDate(params.get("end"));
   const custom = start !== null || end !== null;
+  const fs = parseFactorSet(params.get("fs"));
   return {
     ticker: checked?.ok ? checked.ticker : null,
     range: custom ? null : (parsePreset(params.get("range")) ?? DEFAULT_RANGE),
@@ -131,9 +146,9 @@ export function parseUrl(search: string): UrlState {
     win: parseWin(params.get("win")),
     stats: params.get("stats") === "1",
     mode: parseMode(params.get("m")),
-    model: parseModel(params.get("model")),
+    model: parseModel(params.get("model"), fs),
     ccy: parseCurrency(params.get("ccy")),
-    fs: parseFactorSet(params.get("fs")),
+    fs,
   };
 }
 
@@ -150,7 +165,7 @@ export function toSearch(state: UrlState): string {
   if (state.win !== null) params.set("win", String(state.win));
   if (state.stats) params.set("stats", "1");
   if (state.mode !== "ticker") params.set("m", state.mode);
-  if (state.model !== DEFAULT_MODEL) params.set("model", state.model);
+  if (state.model !== defaultModelForSet(state.fs)) params.set("model", state.model);
   if (state.ccy !== null) params.set("ccy", state.ccy);
   if (state.fs !== DEFAULT_FACTOR_SET) params.set("fs", state.fs);
   const text = params.toString();
@@ -168,6 +183,10 @@ export function applyPatch(state: UrlState, patch: Partial<UrlState>): UrlState 
     next.end = null;
   }
   if (next.range === null && !next.start && !next.end) next.range = DEFAULT_RANGE;
+  if (patch.fs && !("model" in patch)) {
+    const allowed = modelsForSet(next.fs);
+    if (!allowed.includes(next.model)) next.model = defaultModelForSet(next.fs);
+  }
   if (next.ticker !== null) next.ticker = next.ticker.toUpperCase();
   return next;
 }

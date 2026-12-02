@@ -38,7 +38,8 @@ describe("resolveCurrency", () => {
     expect(resolveCurrency("EUR", "USD")).toBe("EUR");
     expect(resolveCurrency("USD", "EUR")).toBe("USD");
     expect(resolveCurrency(null, "EUR")).toBe("EUR");
-    expect(resolveCurrency(null, null)).toBe("USD");
+    expect(resolveCurrency(null, null)).toBe("INR");
+    expect(resolveCurrency(null, null, "USD")).toBe("USD");
   });
 });
 
@@ -56,7 +57,7 @@ describe("storage", () => {
     });
     expect(readStoredCurrency()).toBeNull();
     const { result } = renderHook(() => useCurrency(null, vi.fn()));
-    expect(result.current[0]).toBe("USD");
+    expect(result.current[0]).toBe("INR");
   });
 });
 
@@ -75,7 +76,7 @@ describe("useCurrency", () => {
     expect(other.result.current[0]).toBe("EUR");
   });
 
-  it("stores the choice and writes only EUR to the URL", () => {
+  it("stores the choice and writes non-default currencies to the URL", () => {
     const commit = vi.fn();
     const { result } = renderHook(() => useCurrency(null, commit));
     act(() => result.current[1]("EUR"));
@@ -84,8 +85,12 @@ describe("useCurrency", () => {
     expect(result.current[0]).toBe("EUR");
     act(() => result.current[1]("USD"));
     expect(window.localStorage.getItem(CURRENCY_KEY)).toBe("USD");
-    expect(commit).toHaveBeenLastCalledWith({ ccy: null });
+    expect(commit).toHaveBeenLastCalledWith({ ccy: "USD" });
     expect(result.current[0]).toBe("USD");
+    act(() => result.current[1]("INR"));
+    expect(window.localStorage.getItem(CURRENCY_KEY)).toBe("INR");
+    expect(commit).toHaveBeenLastCalledWith({ ccy: null });
+    expect(result.current[0]).toBe("INR");
   });
 
   it("still works for the page view when writing to storage throws", () => {

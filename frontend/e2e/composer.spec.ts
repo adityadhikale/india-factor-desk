@@ -31,7 +31,7 @@ test("build a 2-holding portfolio and run it on the fake backend", async ({ page
   const foreign = await blockForeign(page);
 
   // The third mode of the switch, with its own URL value.
-  await page.goto("/");
+  await page.goto("/?fs=us");
   await page.getByRole("radio", { name: "Portfolio" }).check();
   await expect(page).toHaveURL(/[?&]m=portfolio\b/);
   await expect(page.getByTestId("portfolio-landing")).toBeVisible();
@@ -114,7 +114,7 @@ test("build a 2-holding portfolio and run it on the fake backend", async ({ page
 test("the composer at 1440 and 390 px, before and after a run @shots", async ({ page }) => {
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1440, height: 1400 });
-  await page.goto("/?m=portfolio");
+  await page.goto("/?m=portfolio&fs=us");
   await create(page, "Balanced SAA", "Balanced SAA");
   await expect(page.locator(".tree-panel")).toContainText("Equity N. America - Large Cap");
   await page.screenshot({ path: `${SHOTS}/composer-1440.png`, fullPage: true });

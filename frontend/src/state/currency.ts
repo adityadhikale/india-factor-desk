@@ -6,9 +6,15 @@ import { useCallback, useState } from "react";
  * Choosing a currency writes the storage, and puts `ccy=EUR` in the URL (USD is the default, so a
  * USD choice clears the parameter).
  */
-export const CURRENCIES = ["USD", "EUR"] as const;
+import type { FactorSet } from "./factorSet";
+
+export const CURRENCIES = ["INR", "USD", "EUR"] as const;
 export type Currency = (typeof CURRENCIES)[number];
-export const DEFAULT_CURRENCY: Currency = "USD";
+export const DEFAULT_CURRENCY: Currency = "INR";
+
+export function defaultCurrencyForSet(set: FactorSet): Currency {
+  return set === "india" ? "INR" : "USD";
+}
 
 /** `localStorage` key of the last choice. */
 export const CURRENCY_KEY = "factordesk.currency";
@@ -38,26 +44,31 @@ export function writeStoredCurrency(currency: Currency): void {
 }
 
 /** The effective currency: the URL wins over the stored choice, which wins over the default. */
-export function resolveCurrency(fromUrl: Currency | null, stored: Currency | null): Currency {
-  return fromUrl ?? stored ?? DEFAULT_CURRENCY;
+export function resolveCurrency(
+  fromUrl: Currency | null,
+  stored: Currency | null,
+  fallback: Currency = DEFAULT_CURRENCY,
+): Currency {
+  return fromUrl ?? stored ?? fallback;
 }
 
 /**
  * The effective currency and its setter. `fromUrl` is `ccy` of the URL state and `commit` writes it
- * back to the URL: only `EUR` is written, because USD is the default.
+ * back to the URL.
  */
 export function useCurrency(
   fromUrl: Currency | null,
   commit: (patch: { ccy: Currency | null }) => void,
+  defaultCcy: Currency = DEFAULT_CURRENCY,
 ): [Currency, (next: Currency) => void] {
   const [stored, setStored] = useState<Currency | null>(readStoredCurrency);
   const choose = useCallback(
     (next: Currency) => {
       writeStoredCurrency(next);
       setStored(next);
-      commit({ ccy: next === DEFAULT_CURRENCY ? null : next });
+      commit({ ccy: next === defaultCcy ? null : next });
     },
-    [commit],
+    [commit, defaultCcy],
   );
-  return [resolveCurrency(fromUrl, stored), choose];
+  return [resolveCurrency(fromUrl, stored, defaultCcy), choose];
 }

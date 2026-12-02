@@ -11,15 +11,16 @@ export interface FactorSetSwitchProps {
 export const FACTOR_SET_NOTE =
   "Factors: Developed Europe, five factors plus momentum. Macro, energy and world beta keep their US inputs.";
 
-/**
- * The factor set as a US | Europe segmented control, a second row under the currency row. Built like
- * the currency switch (native radios, so the arrow keys work). With the Europe set the label has a
- * dotted underline and shows what changes on mouse-over (title); the group is described by hidden text for screen readers.
- */
+const NOTES: Partial<Record<FactorSet, string>> = {
+  india:
+    "Factors: IIM Ahmedabad four-factor library (Mkt-RF, SMB, HML, WML) in INR. US-only sections are hidden.",
+  europe: FACTOR_SET_NOTE,
+};
+
 export function FactorSetSwitch({ factorSet, onSelect }: FactorSetSwitchProps) {
   const labelId = useId();
   const noteId = useId();
-  const note = factorSet === "europe" ? FACTOR_SET_NOTE : null;
+  const note = NOTES[factorSet] ?? null;
   return (
     <>
       <div className="fs-row">
