@@ -335,7 +335,7 @@ def test_tickers_ignore_files_that_are_not_price_caches(tmp_path: Path) -> None:
         "notes.txt",
         "bad name_2026-11-18.parquet",
         ".hidden_2026-11-18.parquet",
-        "WAYTOOLONGTICKER_2026-11-18.parquet",
+        "WAYTOOLONGTICKERNAME1_2026-11-18.parquet",
         "XYZ_2026-13-45.parquet",
     )
     deps, _, _ = make_deps(tmp_path)

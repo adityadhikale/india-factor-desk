@@ -16,7 +16,7 @@ export function currencyOf(report: FactorReport): ReportCurrency | null {
 
 /** The reference currency a report is in: its `currency.reference`, else USD. */
 export function reportCurrency(report: FactorReport): Currency {
-  return currencyOf(report)?.reference ?? "USD";
+  return currencyOf(report)?.reference === "EUR" ? "EUR" : "USD";
 }
 
 /** The hedge facts of a library line. */

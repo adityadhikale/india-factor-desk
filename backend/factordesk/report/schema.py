@@ -536,7 +536,7 @@ def _subject_not_required(schema: JsonDict) -> None:
         schema["required"] = [name for name in required if name not in _OMITTED_WHEN_DEFAULT]
 
 
-ReferenceCurrency = Literal["USD", "EUR"]
+ReferenceCurrency = Literal["USD", "EUR", "INR"]
 """The currencies a report can be shown in (decision: reference currency)."""
 
 

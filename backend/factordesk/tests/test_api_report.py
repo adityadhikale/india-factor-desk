@@ -511,7 +511,7 @@ def test_html_errors_are_api_errors(world: World, client: ApiClient) -> None:
 
 
 @pytest.mark.parametrize("suffix", ["", "/ranges", "/html"])
-@pytest.mark.parametrize("raw", ["BRK%20B", "TOOLONGTICKER1", "%2Eetc", "SP%3BY"])
+@pytest.mark.parametrize("raw", ["BRK%20B", "TOOLONGTICKERNAME1234", "%2Eetc", "SP%3BY"])
 def test_invalid_ticker_never_reaches_a_provider(
     world: World, client: ApiClient, raw: str, suffix: str
 ) -> None:

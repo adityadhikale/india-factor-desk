@@ -1,4 +1,4 @@
-"""Daily FX returns of any major currency in a reference currency (USD or EUR).
+"""Daily FX returns of any major currency in a reference currency (USD, EUR or INR).
 
 Public names (soft fail: a source that is down gives ``series=None`` and a notice, never an
 exception and never a wait longer than the 8 s download timeout, twice at most):
@@ -61,6 +61,7 @@ FRED_QUOTES: dict[str, tuple[str, str]] = {
     "SEK": ("DEXSDUS", "units_per_usd"),
     "NOK": ("DEXNOUS", "units_per_usd"),
     "DKK": ("DEXDNUS", "units_per_usd"),
+    "INR": ("DEXINUS", "units_per_usd"),
 }
 CURRENCIES = ("USD", *FRED_QUOTES)
 _ALWAYS_ONE = pd.Series([1.0], index=pd.DatetimeIndex(["1970-01-01"], name="date"))

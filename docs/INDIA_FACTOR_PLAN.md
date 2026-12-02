@@ -193,6 +193,14 @@ the set"), and `HookSpec` factor-set dimension.
   (`M&M.NS`), keep the leading-dot refusal; add tests for `BAJAJFINSV.NS`, `M&M.NS`, `500325.BO`.
 - `render_html.py:553` `_CURRENCY_NAMES` and frontend wording: "Indian rupees".
 
+**Phase 3 done (2026-12-02).** What landed:
+- `data/fx.py`: added `"INR": ("DEXINUS", "units_per_usd")` to `FRED_QUOTES` (and ECB `EXR.D.INR.EUR.SP00.A` via generic path).
+- `api/currency_ctx.py`: added `usd_rate` / `inr_rate` cash sources on `CurrencySources`, dispatched `CurrencyContext.cash()` per currency (EUR -> ECB €STR, INR -> IIMA RF, USD -> French RF), and generalized `CurrencyContext.factors()` to convert from `frame.attrs["currency"]` (same currency returns untouched).
+- `report/schema.py`: `ReferenceCurrency = Literal["USD", "EUR", "INR"]`; OpenAPI and TS types regenerated.
+- `data/prices.py`, `api/portfolio_models.py`, and frontend (`csv.ts`, `tree.ts`, `url.ts`): expanded ticker regex to `^[A-Za-z0-9.^=&-]{1,20}$`; `check_currency` accepts optional `reference_currency`.
+- `report/render_html.py`, `api/service.py`, `frontend/src/components/report/Header.tsx`: added INR/EUR wording (`"Indian rupees"`, `"euros"`).
+- `tests/test_inr_currency.py` (+ `test_prices.py`, `test_security.py`): offline + live INR FX tests, cash/context tests, Indian ticker & suffix tests.
+
 ## Phase 4: Wire "india" through pipeline, API and CLI
 - `api/deps.py`: replace `load_europe_ff6` with `load_set_frame: Mapping[FactorSet, loader]`
   (`us`, `europe`, `india`); `default_deps` wires `iima.load_india`.

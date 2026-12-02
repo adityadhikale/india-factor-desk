@@ -901,7 +901,7 @@ def _note_left_out(
     after the last exchange rate) and, apart from them, dates inside the series with no rate."""
     if not dropped:
         return
-    unit = {"EUR": "euro", "USD": "US dollar"}.get(ctx.ref, ctx.ref)
+    unit = {"EUR": "euro", "USD": "US dollar", "INR": "Indian rupee"}.get(ctx.ref, ctx.ref)
     kept = converted.frame.index
     if len(kept) == 0:
         ctx.note(f"{label}: no date has an exchange rate.")

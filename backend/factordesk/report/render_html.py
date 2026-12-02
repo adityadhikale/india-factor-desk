@@ -550,7 +550,7 @@ def _notice(report: FactorReport, items: list[tuple[str, str]]) -> str:
 
 
 _EXCHANGE_NAMES = {"NYSEArca": "NYSE Arca"}
-_CURRENCY_NAMES = {"USD": "US dollars"}
+_CURRENCY_NAMES = {"USD": "US dollars", "EUR": "euros", "INR": "Indian rupees"}
 
 
 def _security_text(name: str | None, exchange: str | None, currency: str | None) -> str:

@@ -256,7 +256,8 @@
             "schema": {
               "enum": [
                 "USD",
-                "EUR"
+                "EUR",
+                "INR"
               ],
               "type": "string",
               "description": "Reference currency of every figure: USD (default) or EUR.",
@@ -770,7 +771,8 @@
             "schema": {
               "enum": [
                 "USD",
-                "EUR"
+                "EUR",
+                "INR"
               ],
               "type": "string",
               "description": "Reference currency of every figure: USD (default) or EUR.",
@@ -970,7 +972,8 @@
             "schema": {
               "enum": [
                 "USD",
-                "EUR"
+                "EUR",
+                "INR"
               ],
               "type": "string",
               "description": "Reference currency of every figure: USD (default) or EUR.",
@@ -2053,7 +2056,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Record Currency",
             "description": "Currency of the record itself: USD (default) or EUR.",
@@ -2063,7 +2067,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Ccy",
             "description": "Reference currency of the report: USD or EUR.",
@@ -2132,7 +2137,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Record Currency",
             "description": "Currency of the record itself: USD (default) or EUR.",
@@ -2142,7 +2148,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Ccy",
             "description": "Reference currency of the report: USD or EUR.",
@@ -2196,7 +2203,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Reference",
             "description": "Currency of every figure in the report."
@@ -5695,7 +5703,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Reference Currency",
             "description": "Currency of the backtest and of every figure of the report; left out of the JSON when USD.",

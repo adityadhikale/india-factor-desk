@@ -81,7 +81,8 @@ describe("Header", () => {
 
   it("leaves out the parts Yahoo did not give", () => {
     expect(listingLine({ exchange: "NasdaqGS" })).toBe("Listed on NasdaqGS");
-    expect(listingLine({ currency: "EUR" })).toBe("Priced in EUR");
+    expect(listingLine({ currency: "EUR" })).toBe("Priced in euros");
+    expect(listingLine({ currency: "INR" })).toBe("Priced in Indian rupees");
     expect(listingLine({ name: "X" })).toBeNull();
     const r = cloneReport();
     (r.data as { security?: unknown }).security = { name: null, quote_type: "MUTUALFUND" };

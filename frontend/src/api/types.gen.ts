@@ -659,14 +659,14 @@ export interface components {
              * @default USD
              * @enum {string}
              */
-            record_currency: "USD" | "EUR";
+            record_currency: "USD" | "EUR" | "INR";
             /**
              * Ccy
              * @description Reference currency of the report: USD or EUR.
              * @default USD
              * @enum {string}
              */
-            ccy: "USD" | "EUR";
+            ccy: "USD" | "EUR" | "INR";
             /**
              * Factor Set
              * @description Regional Fama-French factor set: us (default) or europe.
@@ -705,14 +705,14 @@ export interface components {
              * @default USD
              * @enum {string}
              */
-            record_currency: "USD" | "EUR";
+            record_currency: "USD" | "EUR" | "INR";
             /**
              * Ccy
              * @description Reference currency of the report: USD or EUR.
              * @default USD
              * @enum {string}
              */
-            ccy: "USD" | "EUR";
+            ccy: "USD" | "EUR" | "INR";
             /**
              * Factor Set
              * @description Regional Fama-French factor set: us (default) or europe.
@@ -744,7 +744,7 @@ export interface components {
              * @description Currency of every figure in the report.
              * @enum {string}
              */
-            reference: "USD" | "EUR";
+            reference: "USD" | "EUR" | "INR";
             /**
              * Fx Source
              * @description Source credit of the exchange rates used; None when none were needed.
@@ -2388,7 +2388,7 @@ export interface components {
              * @default USD
              * @enum {string}
              */
-            reference_currency: "USD" | "EUR";
+            reference_currency: "USD" | "EUR" | "INR";
             /**
              * Factor Set
              * @description Regional Fama-French factor set of the report: us (default) or europe (Developed Europe, in US dollars); left out of the JSON when us.
@@ -4308,7 +4308,7 @@ export interface operations {
                 /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
                 model?: "ff5" | "ff6";
                 /** @description Reference currency of every figure: USD (default) or EUR. */
-                ccy?: "USD" | "EUR";
+                ccy?: "USD" | "EUR" | "INR";
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
                 factor_set?: "us" | "europe";
             };
@@ -4575,7 +4575,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Reference currency of every figure: USD (default) or EUR. */
-                ccy?: "USD" | "EUR";
+                ccy?: "USD" | "EUR" | "INR";
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
                 factor_set?: "us" | "europe";
             };
@@ -4664,7 +4664,7 @@ export interface operations {
                 /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
                 model?: "ff5" | "ff6";
                 /** @description Reference currency of every figure: USD (default) or EUR. */
-                ccy?: "USD" | "EUR";
+                ccy?: "USD" | "EUR" | "INR";
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
                 factor_set?: "us" | "europe";
             };

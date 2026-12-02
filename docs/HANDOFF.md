@@ -4,7 +4,7 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-02, after Phase 2.
+Last updated: 2026-12-02, after Phase 3.
 
 ---
 
@@ -88,8 +88,8 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 | 0 | Branch, baseline, pin IIMA format, standards update | **Done** |
 | 1 | Factor-set registry, k-generic factor contract, Carhart model | **Done** |
 | 2 | IIMA factor loader (`data/iima.py`) | **Done** |
-| 3 | INR currency (FX, cash, listing suffixes, ticker regex) | **Next** |
-| 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | Pending |
+| 3 | INR currency (FX, cash, listing suffixes, ticker regex) | **Done** |
+| 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | **Next** |
 | 5 | AMFI mutual-fund NAVs | Pending |
 | 6 | Frontend | Pending |
 | 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | Pending |
@@ -127,6 +127,20 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
   [`.env.example`](../.env.example): `IIMA_RELEASE=` placeholder.
 - Tests: `backend/factordesk/tests/fixtures/iima_excerpt.py` (invented excerpts) and
   `backend/factordesk/tests/test_iima.py` (11 offline tests + 1 `@pytest.mark.live` test).
+
+### What Phase 3 built
+
+- [`backend/factordesk/data/fx.py`](../backend/factordesk/data/fx.py): `"INR": ("DEXINUS", "units_per_usd")`
+  in `FRED_QUOTES` (plus ECB `EXR.D.INR.EUR.SP00.A`).
+- [`backend/factordesk/api/currency_ctx.py`](../backend/factordesk/api/currency_ctx.py): `CurrencySources`
+  optional `usd_rate` / `inr_rate`, `CurrencyContext.cash()` dispatch by currency (EUR €STR, INR
+  IIMA `RF`, USD French `RF`), `CurrencyContext.factors()` reads `attrs["currency"]` (no-op when equal).
+- [`backend/factordesk/report/schema.py`](../backend/factordesk/report/schema.py): `ReferenceCurrency = Literal["USD", "EUR", "INR"]`
+  (OpenAPI and TS types regenerated).
+- Ticker regex `^[A-Za-z0-9.^=&-]{1,20}$` in `prices.py`, `portfolio_models.py`, and frontend
+  (`csv.ts`, `tree.ts`, `url.ts`); `prices.check_currency` takes optional `reference_currency`;
+  INR/EUR wording in `render_html.py`, `service.py`, `Header.tsx`.
+- Tests: `backend/factordesk/tests/test_inr_currency.py` (offline + `@pytest.mark.live`).
 
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 

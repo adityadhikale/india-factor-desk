@@ -44,7 +44,7 @@ SOURCE_YFINANCE = "yfinance"
 
 # Strict symbol check. The ticker ends up in a filename and a request, so path separators,
 # whitespace and anything else exotic must never get through.
-_TICKER_RE = re.compile(r"^[A-Za-z0-9.^=-]{1,12}$")
+_TICKER_RE = re.compile(r"^[A-Za-z0-9.^=&-]{1,20}$")
 
 # yfinance column -> our column. "Capital Gains" is only present for some funds.
 _COLUMN_MAP: dict[str, str] = {
@@ -106,14 +106,16 @@ class UnsupportedCurrencyError(Exception):
         )
 
 
-def check_currency(ticker: str, security: Security | None) -> None:
-    """Raise ``UnsupportedCurrencyError`` when the currency is known and is not USD.
+def check_currency(
+    ticker: str, security: Security | None, *, reference_currency: str = SUPPORTED_CURRENCY
+) -> None:
+    """Raise ``UnsupportedCurrencyError`` when the currency is known and differs from reference.
 
     An unknown currency (no metadata, or no currency in it) passes: the check refuses only on
-    evidence. Pence quotes (``GBp``, ``GBX``) are not USD, so they are refused like any other.
+    evidence. Pence quotes (``GBp``, ``GBX``) are refused like any other mismatch.
     """
     currency = None if security is None else security.currency
-    if currency is not None and currency.strip().upper() != SUPPORTED_CURRENCY:
+    if currency is not None and currency.strip().upper() != reference_currency.strip().upper():
         raise UnsupportedCurrencyError(ticker, currency.strip())
 
 
