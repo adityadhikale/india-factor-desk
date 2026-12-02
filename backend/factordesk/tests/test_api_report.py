@@ -516,7 +516,9 @@ def test_invalid_ticker_never_reaches_a_provider(
     world: World, client: ApiClient, raw: str, suffix: str
 ) -> None:
     error = assert_api_error(client.get(f"/api/report/{raw}{suffix}"), 422, "invalid_ticker")
-    assert error.action == "Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B)."
+    assert error.action == (
+        "Use 1 to 20 letters, digits or . ^ = & - (for example SPY, BRK-B, or M&M.NS)."
+    )
     assert world.provider.calls == [] and world.factors.loads == []
 
 
