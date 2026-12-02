@@ -17,6 +17,7 @@ from fastapi import Request
 
 from factordesk.api.deps import AppDeps
 from factordesk.data.factors import SOURCE_URL, FactorStatus
+from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.report.schema import FactorDataStatus
 
 logger = logging.getLogger(__name__)
@@ -68,16 +69,24 @@ class Runtime:
         """Run a blocking function in a worker thread."""
         return await anyio.to_thread.run_sync(fn, *args, limiter=self.limiter())
 
-    async def factor_status(self) -> FactorDataStatus:
-        status = await self.run(self.deps.factor_status, self.deps.now())
+    async def factor_status(self, factor_set: FactorSet = DEFAULT_FACTOR_SET) -> FactorDataStatus:
+        now = self.deps.now()
+        if factor_set == "us" or self.deps.set_status is None:
+            status = await self.run(self.deps.factor_status, now)
+        else:
+            status = await self.run(self.deps.set_status, factor_set, now)
         return factor_data_status(status)
 
-    async def refresh_factors(self) -> FactorDataStatus:
+    async def refresh_factors(self, factor_set: FactorSet = DEFAULT_FACTOR_SET) -> FactorDataStatus:
         """Force a factor download; a call made while one runs joins it (single flight).
 
         A failed download raises to every waiter and leaves the cache as it was, because
-        ``load_ff5_daily`` replaces the cache only after the new file validates.
+        the loaders replace the cache only after the new file validates.
         """
+        if factor_set != "us":
+            if self.deps.refresh_set is not None:
+                await self.run(self.deps.refresh_set, factor_set, self.deps.now())
+            return await self.factor_status(factor_set)
         task = self._refresh
         if task is None:
             task = asyncio.ensure_future(self._download())

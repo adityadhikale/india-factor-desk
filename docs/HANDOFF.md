@@ -4,7 +4,7 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-02, after Phase 3.
+Last updated: 2026-12-02, after Phase 4.
 
 ---
 
@@ -89,8 +89,8 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 | 1 | Factor-set registry, k-generic factor contract, Carhart model | **Done** |
 | 2 | IIMA factor loader (`data/iima.py`) | **Done** |
 | 3 | INR currency (FX, cash, listing suffixes, ticker regex) | **Done** |
-| 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | **Next** |
-| 5 | AMFI mutual-fund NAVs | Pending |
+| 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | **Done** |
+| 5 | AMFI mutual-fund NAVs | **Next** |
 | 6 | Frontend | Pending |
 | 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | Pending |
 | 8 | Own factor construction / nowcast | Pending |
@@ -141,6 +141,22 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
   (`csv.ts`, `tree.ts`, `url.ts`); `prices.check_currency` takes optional `reference_currency`;
   INR/EUR wording in `render_html.py`, `service.py`, `Header.tsx`.
 - Tests: `backend/factordesk/tests/test_inr_currency.py` (offline + `@pytest.mark.live`).
+
+### What Phase 4 built
+
+- [`backend/factordesk/data/french.py`](../backend/factordesk/data/french.py): `FactorSet` includes `"india"`.
+- [`backend/factordesk/report/schema.py`](../backend/factordesk/report/schema.py): `FactorModel`
+  (`ff3`, `ff5`, `ff6`, `carhart`), `SCHEMA_VERSION = "5"`, `FactorReport.model` / `factor_set`
+  expanded (OpenAPI and TS types regenerated).
+- [`backend/factordesk/section_hooks/registry.py`](../backend/factordesk/section_hooks/registry.py):
+  `BASE_MODELS` (`ff3`, `ff5`) and `HookSpec.sets` (`US_CAPABLE_SETS` hides `shrunk_betas`,
+  `world_beta`, `macro`, `energy` for `india`).
+- [`backend/factordesk/api/deps.py`](../backend/factordesk/api/deps.py), `runtime.py`, `service.py`,
+  `routes_*.py`: `load_set_frame`, `/api/factors/{status,refresh}?factor_set=`, per-set model
+  validation (400 on invalid model), default `ccy`/`model` per set, upload monthly India frame.
+- [`backend/factordesk/pipeline.py`](../backend/factordesk/pipeline.py) & `cli.py`: `india` wired
+  end-to-end (`--factor-set`, `--model`, `--ccy`, `--frequency`, `factors --set`).
+- Tests: `backend/factordesk/tests/test_api_factor_set_india.py` (7 tests).
 
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 

@@ -79,7 +79,9 @@ def eu_world(tmp_path: Path) -> tuple[World, FakeEurope]:
     def load_us(now: datetime) -> pd.DataFrame:
         return us
 
-    deps = dataclasses.replace(world.service.deps, load_ff6=load_us, load_europe_ff6=fake.load)
+    deps = dataclasses.replace(
+        world.service.deps, load_ff6=load_us, load_set_frame={"europe": fake.load}
+    )
     app = create_app(deps)
     return dataclasses.replace(world, app=app, service=app.state.report_service), fake
 
@@ -110,7 +112,7 @@ def test_us_is_the_default_and_the_report_has_no_factor_set(client: ApiClient) -
     assert default.text == explicit.text
     body = default.json()
     assert "factor_set" not in body
-    assert body["schema_version"] == "4"
+    assert body["schema_version"] == "5"
     assert body["data"]["factors_source_url"] == DATASETS["ff5_monthly"].url.replace(
         DATASETS["ff5_monthly"].filename, "F-F_Research_Data_5_Factors_2x3_daily_CSV.zip"
     )
@@ -125,7 +127,7 @@ def test_europe_report_is_built_on_the_europe_factors(
     us = _report(client)
     eu = _report(client, "?factor_set=europe")
     assert eu.factor_set == "europe" and us.factor_set is None
-    assert eu.schema_version == "4"
+    assert eu.schema_version == "5"
     assert _beta(eu, "Mkt-RF") == pytest.approx(_beta(us, "Mkt-RF") / 2.0, rel=1e-6)
     assert _beta(eu, "SMB") == pytest.approx(_beta(us, "SMB"), rel=1e-6)
     assert eu.data.factors_source_url == DATASETS["europe5_daily"].url
@@ -294,7 +296,7 @@ def pf_world(tmp_path: Path) -> tuple[portfolio_tests.World, FakeEurope]:
     def load_europe(now: datetime) -> pd.DataFrame:
         return europe
 
-    object.__setattr__(deps, "load_europe_ff6", load_europe)
+    object.__setattr__(deps, "load_set_frame", {"europe": load_europe})
     fake = cast(FakeEurope, type("F", (), {"frame": europe})())
     return w, fake
 

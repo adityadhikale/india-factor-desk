@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from factordesk.api.runtime import Runtime, get_runtime
+from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.data.prices import PriceDataError, read_cached_security, validate_ticker
 from factordesk.report.schema import (
     SCHEMA_VERSION,
@@ -47,17 +48,23 @@ async def get_health() -> Health:
 @router.get("/factors/status")
 async def get_factor_status(
     runtime: Annotated[Runtime, Depends(get_runtime)],
+    factor_set: Annotated[
+        FactorSet, Query(description="Regional factor set: us, europe, or india.")
+    ] = DEFAULT_FACTOR_SET,
 ) -> FactorDataStatus:
     """Coverage and age of the cached factor file; ``available`` is false when none."""
-    return await runtime.factor_status()
+    return await runtime.factor_status(factor_set)
 
 
 @router.post("/factors/refresh", responses=_ERRORS)
 async def refresh_factors(
     runtime: Annotated[Runtime, Depends(get_runtime)],
+    factor_set: Annotated[
+        FactorSet, Query(description="Regional factor set: us, europe, or india.")
+    ] = DEFAULT_FACTOR_SET,
 ) -> FactorDataStatus:
     """Force a factor download. Calls made while one runs join it; a failure keeps the cache."""
-    return await runtime.refresh_factors()
+    return await runtime.refresh_factors(factor_set)
 
 
 def cached_tickers(price_dir: Path) -> dict[str, date]:

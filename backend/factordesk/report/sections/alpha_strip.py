@@ -24,7 +24,7 @@ from pydantic import Field, model_validator
 from factordesk.report.base import FrozenModel, SectionModel, SectionSpec
 
 StripModel = Literal["capm", "ff3", "carhart", "ff5", "ff6"]
-ReportModel = Literal["ff5", "ff6"]
+ReportModel = Literal["ff3", "ff5", "ff6", "carhart"]
 
 CAPTION = "A higher R² does not make a model more correct. Alpha depends on the model."
 """Fixed caption under the strip (E9a)."""
@@ -35,6 +35,18 @@ STRIP_INTRO = (
 )
 
 MODEL_NOTES: dict[ReportModel, str] = {
+    "ff3": (
+        "FF3 assumes the excess return moved linearly with three factors (the market, size and "
+        "value) with exposures that stayed the same over the window. It leaves out momentum, "
+        "industry, currency and every other factor not in the list: a return that co-moved with a "
+        "left-out factor shows up in alpha or in the residual."
+    ),
+    "carhart": (
+        "Carhart is FF3 plus momentum (recent winners minus recent losers). It assumes the excess "
+        "return moved linearly with these four factors, with exposures that stayed the same over "
+        "the window. It leaves out industry, currency and every other factor not in the list: a "
+        "return that co-moved with a left-out factor shows up in alpha or in the residual."
+    ),
     "ff5": (
         "FF5 assumes the excess return moved linearly with five factors (the market, size, "
         "value, profitability and investment) with exposures that stayed the same over the "

@@ -100,14 +100,13 @@ from factordesk.report.sections.shrunk import SHRUNK_SECTION, ShrunkBetas
 from factordesk.report.sections.tail_risk import TAIL_RISK_SECTION, TailRiskSection
 from factordesk.report.sections.world_beta import WORLD_BETA_SECTION, WorldBetaSection
 
-FactorModel = Literal["ff5", "ff6"]
-"""Factor model of a report: FF5, or FF6 = FF5 + momentum (Mom)."""
+FactorModel = Literal["ff3", "ff5", "ff6", "carhart"]
+"""Factor model of a report: FF5/FF6 (Ken French) or FF3/Carhart (India)."""
 
-SCHEMA_VERSION = "4"
-"""Version written by this code (the schema v3 contract; contract SC5). Additive optional fields
-such as ``data.security`` do not change it."""
+SCHEMA_VERSION = "5"
+"""Version written by this code (contract SC5)."""
 
-SUPPORTED_SCHEMA_VERSIONS: tuple[str, ...] = ("3", "4")
+SUPPORTED_SCHEMA_VERSIONS: tuple[str, ...] = ("3", "4", "5")
 """Versions this code reads. Version 3 files have no optional sections; they load unchanged. A
 version 4 file written before ``data.security`` existed loads with it absent (``None``)."""
 
@@ -571,18 +570,18 @@ class FactorReport(FrozenModel):
         description="What the report is about when it is not a daily ticker; absent (not null) "
         "for a ticker report, which is daily and annualised with 252.",
     )
-    model: Literal["ff6"] | None = Field(
+    model: Literal["ff6", "carhart"] | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="Factor model of the regression when it is not FF5: ff6 = FF5 + momentum "
-        "(Mom). Absent (not null) for an FF5 report.",
+        description="Factor model of the regression when it is not the set's base model "
+        "(ff6 for Ken French, carhart for India). Absent (not null) for a base-model report.",
     )
-    factor_set: Literal["europe"] | None = Field(
+    factor_set: Literal["europe", "india"] | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
         description="Regional factor set of the regression when it is not the US one: europe = "
-        "the Ken French Developed Europe factors (in US dollars). Absent (not null) for a "
-        "report on the US factors.",
+        "Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR). Absent "
+        "(not null) for a report on the US factors.",
     )
     currency: CurrencyInfo | None = Field(
         default=None,

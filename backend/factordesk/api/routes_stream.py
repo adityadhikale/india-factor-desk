@@ -26,9 +26,10 @@ from fastapi.responses import StreamingResponse
 from factordesk import progress
 from factordesk.api.errors import ApiException, check_ticker, to_api_exception
 from factordesk.api.portfolio_models import PortfolioTree
-from factordesk.api.routes_report import Ccy, End, Factors, Model, Preset, Service, Start
+from factordesk.api.routes_report import End, Factors, Model, Preset, Service, Start
 from factordesk.api.routes_upload import _too_large  # pyright: ignore[reportPrivateUsage]
 from factordesk.api.runtime import get_runtime
+from factordesk.api.service import default_ccy_for_set, default_model_for_set
 from factordesk.data.french import FactorSet
 from factordesk.data.upload import MAX_UPLOAD_BYTES
 from factordesk.report.schema import (
@@ -143,16 +144,18 @@ async def stream_report(
     preset: Preset = None,
     start: Start = None,
     end: End = None,
-    model: Model = "ff5",
-    ccy: Ccy = "USD",
+    model: FactorModel | None = None,
+    ccy: ReferenceCurrency | None = None,
     factor_set: Factors = "us",
 ) -> EventStreamResponse:
     """Progress and result of ``GET /api/report/{ticker}``, as server-sent events."""
-    plan = progress.plan_of(fx=ccy == "EUR")
+    resolved_model = model if model is not None else default_model_for_set(factor_set)
+    resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
+    plan = progress.plan_of(fx=resolved_ccy == "EUR")
 
     async def run() -> FactorReport:
         return await service.report(
-            check_ticker(ticker), preset, start, end, model, ccy, factor_set
+            check_ticker(ticker), preset, start, end, resolved_model, resolved_ccy, factor_set
         )
 
     return _stream(_events(plan, run, ticker.upper()))

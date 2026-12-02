@@ -311,7 +311,7 @@ export interface components {
              * @description Factor model of the report.
              * @enum {string}
              */
-            model: "ff5" | "ff6";
+            model: "ff3" | "ff5" | "ff6" | "carhart";
             /**
              * Caption
              * @description Fixed caption under the strip.
@@ -652,7 +652,7 @@ export interface components {
              * @default ff5
              * @enum {string}
              */
-            model: "ff5" | "ff6";
+            model: "ff3" | "ff5" | "ff6" | "carhart";
             /**
              * Record Currency
              * @description Currency of the record itself: USD (default) or EUR.
@@ -673,7 +673,7 @@ export interface components {
              * @default us
              * @enum {string}
              */
-            factor_set: "us" | "europe";
+            factor_set: "us" | "europe" | "india";
         };
         /** Body_upload_report_api_report_upload_post */
         Body_upload_report_api_report_upload_post: {
@@ -694,32 +694,26 @@ export interface components {
             gross_net?: string | null;
             /**
              * Model
-             * @description Factor model: ff5 (default) or ff6 (FF5 plus momentum).
-             * @default ff5
-             * @enum {string}
+             * @description Factor model: ff5/ff6 (US/Europe) or ff3/carhart (India).
              */
-            model: "ff5" | "ff6";
+            model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
             /**
              * Record Currency
-             * @description Currency of the record itself: USD (default) or EUR.
-             * @default USD
-             * @enum {string}
+             * @description Currency of the record itself: USD, EUR, or INR.
              */
-            record_currency: "USD" | "EUR" | "INR";
+            record_currency?: ("USD" | "EUR" | "INR") | null;
             /**
              * Ccy
-             * @description Reference currency of the report: USD or EUR.
-             * @default USD
-             * @enum {string}
+             * @description Reference currency of the report: USD, EUR, or INR.
              */
-            ccy: "USD" | "EUR" | "INR";
+            ccy?: ("USD" | "EUR" | "INR") | null;
             /**
              * Factor Set
-             * @description Regional Fama-French factor set: us (default) or europe.
+             * @description Regional factor set: us (default), europe, or india.
              * @default us
              * @enum {string}
              */
-            factor_set: "us" | "europe";
+            factor_set: "us" | "europe" | "india";
         };
         /**
          * CorrPair
@@ -1214,7 +1208,7 @@ export interface components {
         FactorReport: {
             /**
              * Schema Version
-             * @default 4
+             * @default 5
              */
             schema_version: string;
             /**
@@ -1226,14 +1220,14 @@ export interface components {
             subject?: components["schemas"]["SubjectInfo"] | null;
             /**
              * Model
-             * @description Factor model of the regression when it is not FF5: ff6 = FF5 + momentum (Mom). Absent (not null) for an FF5 report.
+             * @description Factor model of the regression when it is not the set's base model (ff6 for Ken French, carhart for India). Absent (not null) for a base-model report.
              */
-            model?: "ff6" | null;
+            model?: ("ff6" | "carhart") | null;
             /**
              * Factor Set
-             * @description Regional factor set of the regression when it is not the US one: europe = the Ken French Developed Europe factors (in US dollars). Absent (not null) for a report on the US factors.
+             * @description Regional factor set of the regression when it is not the US one: europe = Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR). Absent (not null) for a report on the US factors.
              */
-            factor_set?: "europe" | null;
+            factor_set?: ("europe" | "india") | null;
             /** @description Reference currency of the report when it is not US dollars, or a USD portfolio's CHF cash rate source (SARON); absent (not null) for any other USD report. */
             currency?: components["schemas"]["CurrencyInfo"] | null;
             /**
@@ -2395,7 +2389,7 @@ export interface components {
              * @default us
              * @enum {string}
              */
-            factor_set: "us" | "europe";
+            factor_set: "us" | "europe" | "india";
             root: components["schemas"]["RootGroup"];
         };
         /**
@@ -4188,7 +4182,10 @@ export interface operations {
     };
     get_factor_status_api_factors_status_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Regional factor set: us, europe, or india. */
+                factor_set?: "us" | "europe" | "india";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4204,11 +4201,23 @@ export interface operations {
                     "application/json": components["schemas"]["FactorDataStatus"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     refresh_factors_api_factors_refresh_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Regional factor set: us, europe, or india. */
+                factor_set?: "us" | "europe" | "india";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4222,6 +4231,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FactorDataStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description The downloaded factor file failed validation. */
@@ -4305,12 +4323,10 @@ export interface operations {
                 start?: string | null;
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
-                /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
-                model?: "ff5" | "ff6";
-                /** @description Reference currency of every figure: USD (default) or EUR. */
-                ccy?: "USD" | "EUR" | "INR";
+                model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
+                ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe";
+                factor_set?: "us" | "europe" | "india";
             };
             header?: never;
             path: {
@@ -4350,7 +4366,7 @@ export interface operations {
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
                 /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
-                model?: "ff5" | "ff6";
+                model?: "ff3" | "ff5" | "ff6" | "carhart";
             };
             header?: never;
             path?: never;
@@ -4503,7 +4519,7 @@ export interface operations {
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
                 /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
-                model?: "ff5" | "ff6";
+                model?: "ff3" | "ff5" | "ff6" | "carhart";
             };
             header?: never;
             path?: never;
@@ -4574,10 +4590,9 @@ export interface operations {
     get_ranges_api_report__ticker__ranges_get: {
         parameters: {
             query?: {
-                /** @description Reference currency of every figure: USD (default) or EUR. */
-                ccy?: "USD" | "EUR" | "INR";
+                ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe";
+                factor_set?: "us" | "europe" | "india";
             };
             header?: never;
             path: {
@@ -4661,12 +4676,10 @@ export interface operations {
                 start?: string | null;
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
-                /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
-                model?: "ff5" | "ff6";
-                /** @description Reference currency of every figure: USD (default) or EUR. */
-                ccy?: "USD" | "EUR" | "INR";
+                model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
+                ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe";
+                factor_set?: "us" | "europe" | "india";
             };
             header?: never;
             path: {
@@ -4750,10 +4763,9 @@ export interface operations {
                 start?: string | null;
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
-                /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
-                model?: "ff5" | "ff6";
+                model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe";
+                factor_set?: "us" | "europe" | "india";
             };
             header?: never;
             path: {

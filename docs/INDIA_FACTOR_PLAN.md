@@ -225,6 +225,14 @@ the set"), and `HookSpec` factor-set dimension.
   loader failure, INR default, USD view converts, cache separation, uploads, portfolios, streams).
   Extend `tests/fixtures/dgp.py` with a 4-factor DGP so the Carhart betas are oracle-tested.
 
+**Phase 4 done (2026-12-02).** What landed:
+- `data/french.py`: `FactorSet = Literal["us", "europe", "india"]`, `FACTOR_SETS = ("us", "europe", "india")` (Ken French loaders still guard `_FRENCH_SETS`).
+- `report/schema.py` & `report/sections/alpha_strip.py`: `FactorModel = Literal["ff3", "ff5", "ff6", "carhart"]`, `SCHEMA_VERSION = "5"`, `SUPPORTED_SCHEMA_VERSIONS = ("3", "4", "5")`, `FactorReport.model` (`ff6`/`carhart`) & `FactorReport.factor_set` (`europe`/`india`), `MODEL_NOTES["ff3"|"carhart"]`, `render_html.py` `MODEL_HEADERS["ff3"|"carhart"]`. OpenAPI and TS types regenerated.
+- `section_hooks/context.py` & `registry.py`: `FACTOR_MODELS` includes `ff3`/`carhart`, `SectionContext.factor_set`, `BASE_MODELS = {"ff3", "ff5"}` replacing `FF5_ONLY`, and `HookSpec.sets` (`US_CAPABLE_SETS` hides `shrunk_betas`, `world_beta`, `macro`, `energy` for India v1).
+- `api/deps.py`, `runtime.py`, `service.py`, `routes_*.py`: `load_set_frame` mapping (`europe`, `india` -> `iima.load_india`), `set_status`/`refresh_set` on `/api/factors/{status,refresh}?factor_set=`, per-set model validation (400 for `ff5`/`ff6` on `india`), default `ccy`/`model` per set, `ctx.ref == src_ccy` check in `_model_frame`, and monthly India support on `/api/report/upload`.
+- `pipeline.py` & `cli.py`: `FactorSetSpec`-driven notes/URLs/`_with_us_context`, `_model_frame` for `ff3`/`carhart`, `build_report` parameters, CLI `--factor-set`/`--model`/`--ccy`/`--frequency` and `factors {status,refresh} --set`.
+- `tests/test_api_factor_set_india.py` (7 offline tests covering Carhart DGP beta recovery, alpha strip, hidden US sections, `ff3` Kalman/residual, 400 on bad model, 503 on loader failure, INR default / USD conversion, stream, CLI).
+
 ## Phase 5: AMFI mutual funds
 - New `backend/factordesk/data/amfi.py` (injected fetcher/clock/dir, cache under `<data_dir>/amfi/`):
   - Scheme master from AMFI `https://www.amfiindia.com/spages/NAVAll.txt` (code, ISIN, name, AMC,

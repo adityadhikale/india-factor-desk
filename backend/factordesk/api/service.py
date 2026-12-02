@@ -47,6 +47,7 @@ from factordesk.api.runtime import Runtime
 from factordesk.data.factors import FactorError, FactorStatus
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.data.prices import PriceHistory, Security, security_of
+from factordesk.factor_sets import factor_set_spec
 from factordesk.report.render_html import render_report_html
 from factordesk.report.schema import (
     CurrencyInfo,
@@ -252,6 +253,30 @@ def _utc(ts: datetime | None) -> datetime | None:
     return ts.replace(tzinfo=UTC) if ts.utcoffset() is None else ts.astimezone(UTC)
 
 
+def validate_model_for_set(model: FactorModel, factor_set: FactorSet) -> None:
+    """Refuse a model that the factor set's layout does not support (HTTP 400)."""
+    spec = factor_set_spec(factor_set)
+    if model not in spec.layout.report_models:
+        allowed = ", ".join(spec.layout.report_models)
+        raise ApiException(
+            "bad_request",
+            f"The {model!r} model is not supported for factor set {factor_set!r}.",
+            f"Use one of: {allowed}.",
+        )
+
+
+def default_model_for_set(factor_set: FactorSet) -> FactorModel:
+    """Default regression model for a factor set (FF5 for US/Europe, Carhart for India)."""
+    if factor_set == "india":
+        return "carhart"
+    return "ff5"
+
+
+def default_ccy_for_set(factor_set: FactorSet) -> ReferenceCurrency:
+    """Default reference currency for a factor set (the set's native currency)."""
+    return factor_set_spec(factor_set).currency
+
+
 class ReportService:
     """Builds reports, range options and HTML downloads from the injected collaborators."""
 
@@ -322,6 +347,7 @@ class ReportService:
         started: float,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
     ) -> FactorReport:
+        validate_model_for_set(model, factor_set)
         ranges.check_request(preset, start, end)
         now = self._now()
         loaded = await self._factors_shown()
@@ -372,7 +398,7 @@ class ReportService:
                     model=model,
                     reference_currency=ccy,
                     currency=None
-                    if ccy == "USD"
+                    if ccy == "USD" and ctx.fx_source is None and not ctx.notes
                     else ctx.info(_analysis_window(history, first, last)),
                     audit_history=local,
                     factor_set=factor_set,
@@ -422,6 +448,7 @@ class ReportService:
             _range_text(preset, start, end),
         )
         now = self._now()
+        validate_model_for_set(model, factor_set)
         loaded = await self._factors_shown()
         key: PortfolioKey = (
             plan.digest,
@@ -593,7 +620,8 @@ class ReportService:
         that frame converted once per vintage and day (``CurrencyContext.factors``).
         """
         frame = await self._usd_model_frame(loaded, now, model, factor_set)
-        if ctx is None or ctx.ref == "USD":
+        src_ccy = str(frame.attrs.get("currency", "USD")).upper()
+        if ctx is None or ctx.ref == src_ccy:
             return frame
         key: tuple[Vintage, date, ReferenceCurrency, bool, FactorSet] = (
             loaded.vintage,
@@ -617,14 +645,14 @@ class ReportService:
         model: FactorModel,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
     ) -> pd.DataFrame:
-        """The USD frame: the FF6 frame, or the FF5 one when FF5 cannot have it.
+        """The native-currency frame of ``factor_set`` (FF6/FF5 for US, or the set's loader).
 
         FF6 needs ``AppDeps.load_ff6``; without it the request is refused, and a loader error is
         raised as is. FF5 uses the FF6 frame for the alpha strip when it loads, else the FF5 frame.
-        The Europe set has no FF5-only fallback: its frame is the Europe FF6 frame or an error.
+        Non-US sets use ``AppDeps.load_set_frame[factor_set]``.
         """
         if factor_set != "us":
-            return await self._europe_frame(loaded, now)
+            return await self._non_us_frame(loaded, now, factor_set)
         loader = self.deps.load_ff6
         if loader is None:
             if model == "ff6":
@@ -646,32 +674,32 @@ class ReportService:
             logger.warning("Momentum factor unavailable; FF5 report without the alpha strip")
             return loaded.frame
 
-    async def _europe_frame(self, loaded: LoadedFactors, now: datetime) -> pd.DataFrame:
-        """The daily Developed Europe FF6 frame (USD), once per vintage and day.
-
-        Refused when ``AppDeps.load_europe_ff6`` is not wired; a loader error is raised as is.
-        """
-        loader = self.deps.load_europe_ff6
+    async def _non_us_frame(
+        self, loaded: LoadedFactors, now: datetime, factor_set: FactorSet
+    ) -> pd.DataFrame:
+        """The daily frame of a non-US factor set (Europe or India), once per vintage and day."""
+        loaders = self.deps.load_set_frame or {}
+        loader = loaders.get(factor_set)
         if loader is None:
+            spec = factor_set_spec(factor_set)
             raise ApiException(
                 "network",
-                "The Europe factor set is not available on this server.",
+                f"The {spec.long_label} factor set is not available on this server.",
                 "Use the US factor set.",
             )
 
         async def make() -> pd.DataFrame:
             return await self.runtime.run(loader, now)
 
-        return await self.ff6.get((loaded.vintage, now.date(), "europe"), make)
+        return await self.ff6.get((loaded.vintage, now.date(), factor_set), make)
 
     async def _set_frame(
         self, loaded: LoadedFactors, now: datetime, factor_set: FactorSet
     ) -> pd.DataFrame:
-        """The daily USD frame whose dates set the ranges and the coverage of a request: the
-        cached US five-factor frame, or the Europe FF6 frame."""
+        """The daily frame whose dates set the ranges and coverage of a request."""
         if factor_set == "us":
             return loaded.frame
-        return await self._europe_frame(loaded, now)
+        return await self._non_us_frame(loaded, now, factor_set)
 
     async def _section_inputs(self, vintage: Vintage, now: datetime) -> SectionInputs | None:
         """The extra data of the optional sections, once per vintage and day (None: not wired)."""
@@ -805,7 +833,7 @@ class ReportService:
         analysis sample built on the frame the US set would give for this request (converted to
         the reference currency exactly as the US report converts it). The US set is returned as
         it is."""
-        if factor_set == "us":
+        if not factor_set_spec(factor_set).us_sections:
             return inputs
         import dataclasses
 
@@ -865,12 +893,13 @@ class ReportService:
 def _downloaded_at(
     loaded: LoadedFactors, frame: pd.DataFrame, factor_set: FactorSet
 ) -> datetime | None:
-    """When the factor files of the set were downloaded: the US vintage's time, or for Europe
-    the time its five-factor file carries (``frame.attrs["ff5"]``, set by ``join_momentum``)."""
+    """When the factor files of the set were downloaded."""
     if factor_set == "us":
         return loaded.vintage.downloaded_at
-    ff5 = cast("dict[str, object]", frame.attrs.get("ff5") or {})
-    raw = ff5.get("downloaded_at")
+    raw = frame.attrs.get("downloaded_at")
+    if not isinstance(raw, str):
+        ff5 = cast("dict[str, object]", frame.attrs.get("ff5") or {})
+        raw = ff5.get("downloaded_at")
     if not isinstance(raw, str):
         return None
     try:

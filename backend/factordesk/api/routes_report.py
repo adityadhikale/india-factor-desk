@@ -14,7 +14,12 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import HTMLResponse
 
 from factordesk.api.errors import check_ticker
-from factordesk.api.service import ReportService, get_report_service
+from factordesk.api.service import (
+    ReportService,
+    default_ccy_for_set,
+    default_model_for_set,
+    get_report_service,
+)
 from factordesk.data.french import FactorSet
 from factordesk.report.schema import (
     ApiError,
@@ -67,7 +72,10 @@ Factors = Annotated[
 
 @router.get("/{ticker}/ranges", responses=_ERRORS)
 async def get_ranges(
-    ticker: str, service: Service, ccy: Ccy = "USD", factor_set: Factors = "us"
+    ticker: str,
+    service: Service,
+    ccy: Ccy | None = None,
+    factor_set: Factors = "us",
 ) -> RangeOptions:
     """Availability of every range preset for this ticker, with the reason when one is short.
 
@@ -75,7 +83,8 @@ async def get_ranges(
     leaves fewer days. 503 when the exchange rates cannot be reached (USD does not need them).
     The presets follow the dates of the chosen factor set (the Europe files start in 1990).
     """
-    return await service.range_options(check_ticker(ticker), ccy, factor_set)
+    resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
+    return await service.range_options(check_ticker(ticker), resolved_ccy, factor_set)
 
 
 @router.get("/{ticker}", responses=_ERRORS)
@@ -85,8 +94,8 @@ async def get_report(
     preset: Preset = None,
     start: Start = None,
     end: End = None,
-    model: Model = "ff5",
-    ccy: Ccy = "USD",
+    model: Model | None = None,
+    ccy: Ccy | None = None,
     factor_set: Factors = "us",
 ) -> FactorReport:
     """The factor report for a range preset or custom dates (neither: Full history).
@@ -97,7 +106,11 @@ async def get_report(
     ``factor_set=europe`` uses the Developed Europe factors in place of the US ones; the report
     then carries a ``factor_set`` field.
     """
-    return await service.report(check_ticker(ticker), preset, start, end, model, ccy, factor_set)
+    resolved_model = model if model is not None else default_model_for_set(factor_set)
+    resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
+    return await service.report(
+        check_ticker(ticker), preset, start, end, resolved_model, resolved_ccy, factor_set
+    )
 
 
 @router.get(
@@ -111,12 +124,13 @@ async def get_report_html(
     preset: Preset = None,
     start: Start = None,
     end: End = None,
-    model: Model = "ff5",
+    model: Model | None = None,
     factor_set: Factors = "us",
 ) -> HTMLResponse:
     """The offline HTML report for the same ticker and range, as a file download."""
     symbol = check_ticker(ticker)
-    page = await service.report_html(symbol, preset, start, end, model, factor_set)
+    resolved_model = model if model is not None else default_model_for_set(factor_set)
+    page = await service.report_html(symbol, preset, start, end, resolved_model, factor_set)
     return HTMLResponse(
         content=page,
         headers={"Content-Disposition": f'attachment; filename="{symbol}_report.html"'},
