@@ -34,6 +34,13 @@
 }
 .btn-prog { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--rail-line); }
 .btn-prog i { display: block; height: 100%; width: var(--p, 0%); background: var(--rail-cyan); transition: width var(--dur) var(--ease); }
+.btn-cancel {
+  display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px;
+  border: 1px solid var(--control-line); border-radius: var(--r-control); background: var(--surface);
+  color: var(--ink); font-size: var(--fs-cap); font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.btn-cancel:hover { border-color: var(--accent); background: var(--accent-50); color: var(--accent); }
+.btn-cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .btn-prog i { transition: none; } }
 
 .ctl-list {

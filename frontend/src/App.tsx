@@ -2,6 +2,7 @@
  * Page: URL state, the shell with the controls in the sidebar, the data flow and the states between
  * them (dashboard spec DB6, prototype v4a). The "Show statistics" switch lives in `StatsProvider`.
  */
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { barFraction, expectedPlan, runView, UPLOAD_RUN, useRunProgress } from "./api/runProgress";
@@ -68,6 +69,7 @@ function focusTicker(): void {
 }
 
 function Dashboard() {
+  const queryClient = useQueryClient();
   const [state, commit] = useUrlState();
   const factorSet = state.fs;
   const [currency, setCurrency] = useCurrency(state.ccy, commit, defaultCurrencyForSet(factorSet));
@@ -102,6 +104,13 @@ function Dashboard() {
   const chooseFactorSet = (next: FactorSet) => {
     noteSet(next);
     commit({ fs: next, ccy: null });
+  };
+  const cancelRun = () => {
+    void queryClient.cancelQueries({ queryKey: ["report"] });
+    if (!track && state.ticker !== null) {
+      const previous = keptTicker && keptTicker.ticker !== state.ticker ? keptTicker.ticker : null;
+      commit({ ticker: previous });
+    }
   };
   const title = track ? upload.variables?.name.trim() || TRACK_TITLE : (state.ticker ?? "");
 
@@ -178,7 +187,12 @@ function Dashboard() {
   } else if (shown === undefined) {
     main =
       pending && visible ? (
-        <PlaceholderPage mode={track ? "track" : "ticker"} title={title} view={view} />
+        <PlaceholderPage
+          mode={track ? "track" : "ticker"}
+          title={title}
+          view={view}
+          onCancel={!track ? cancelRun : undefined}
+        />
       ) : track && !pending ? (
         <TrackLanding />
       ) : (
@@ -210,16 +224,19 @@ function Dashboard() {
       ticker={track ? (shown?.ticker ?? null) : state.ticker}
       currency={currency}
       factorSet={factorSet}
+      topNav={
+        <ModeSwitch
+          horizontal
+          mode={state.mode}
+          onSelect={(mode) => commit({ mode })}
+          currency={currency}
+          onCurrency={setCurrency}
+          factorSet={factorSet}
+          onFactorSet={chooseFactorSet}
+        />
+      }
       sidebar={
         <>
-          <ModeSwitch
-            mode={state.mode}
-            onSelect={(mode) => commit({ mode })}
-            currency={currency}
-            onCurrency={setCurrency}
-            factorSet={factorSet}
-            onFactorSet={chooseFactorSet}
-          />
           {track ? (
             <>
               <TrackRecordInput
@@ -248,6 +265,7 @@ function Dashboard() {
               refreshMessage={refreshMessage}
               onQueryChange={setQuery}
               onCommit={commit}
+              onCancel={pending ? cancelRun : undefined}
               onRefreshFactors={() => {
                 setRefreshMessage(null);
                 refresh.mutate();

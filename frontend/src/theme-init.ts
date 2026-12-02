@@ -1,4 +1,4 @@
-/** Runs before the app (index.html lists it first), so the page never paints in the wrong theme. */
-import { applyTheme, readTheme } from "./state/theme";
+/** Runs before the app (index.html lists it first), keeping the page in light mode. */
+import { applyTheme } from "./state/theme";
 
-applyTheme(readTheme());
+applyTheme("light");

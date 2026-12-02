@@ -34,6 +34,7 @@ export interface ControlsStripProps {
   onQueryChange: (query: string) => void;
   /** Commit a change: submit a ticker, pick a chip, complete a date. App pushes a history entry. */
   onCommit: (patch: Partial<UrlState>) => void;
+  onCancel?: (() => void) | undefined;
   onRefreshFactors: () => void;
 }
 
@@ -65,6 +66,7 @@ export function ControlsStrip({
   refreshMessage,
   onQueryChange,
   onCommit,
+  onCancel,
   onRefreshFactors,
 }: ControlsStripProps) {
   const [tickerError, setTickerError] = useState<string | null>(null);
@@ -84,6 +86,7 @@ export function ControlsStrip({
           error={tickerError}
           focusOnMount={state.ticker === null}
           busy={busy}
+          onCancel={onCancel}
           progress={progress}
           onQueryChange={(query) => {
             setTickerError(null);

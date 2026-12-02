@@ -27,6 +27,8 @@ export interface TickerSearchProps {
   slashFocus?: boolean;
   /** A run is on its way: the button is busy and a submit does nothing. The field stays editable. */
   busy?: boolean;
+  /** Cancel the in-flight run. */
+  onCancel?: (() => void) | undefined;
   /** Fill of the busy button's line, 0 to 1. */
   progress?: number;
 }
@@ -69,6 +71,7 @@ export function TickerSearch({
   submitLabel = "Factor it",
   slashFocus = true,
   busy = false,
+  onCancel,
   progress = 0,
 }: TickerSearchProps) {
   const errorId = `${inputId}-error`;
@@ -214,6 +217,11 @@ export function TickerSearch({
           </ul>
         </div>
         <RunButton busy={busy} progress={progress} label={submitLabel} />
+        {busy && onCancel ? (
+          <button type="button" className="btn-cancel" onClick={onCancel}>
+            Cancel
+          </button>
+        ) : null}
       </form>
       {error !== null ? (
         <p className="ctl-err" id={errorId} role="alert">
