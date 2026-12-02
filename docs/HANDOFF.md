@@ -4,7 +4,7 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-02, after Phase 1.
+Last updated: 2026-12-02, after Phase 2.
 
 ---
 
@@ -87,8 +87,8 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 |---|---|---|
 | 0 | Branch, baseline, pin IIMA format, standards update | **Done** |
 | 1 | Factor-set registry, k-generic factor contract, Carhart model | **Done** |
-| 2 | IIMA factor loader (`data/iima.py`) | **Next** |
-| 3 | INR currency (FX, cash, listing suffixes, ticker regex) | Pending |
+| 2 | IIMA factor loader (`data/iima.py`) | **Done** |
+| 3 | INR currency (FX, cash, listing suffixes, ticker regex) | **Next** |
 | 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | Pending |
 | 5 | AMFI mutual-fund NAVs | Pending |
 | 6 | Frontend | Pending |
@@ -115,6 +115,18 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 - Schema: `AlphaStripRow.model` accepts `carhart` (OpenAPI/types regenerated).
 - Tests: `backend/factordesk/tests/test_india_layout.py` (24 tests) with an India-shaped synthetic
   DGP (`_india_case`) you can reuse.
+
+### What Phase 2 built
+
+- [`backend/factordesk/data/iima.py`](../backend/factordesk/data/iima.py): `IimaDataset` (`four_daily`,
+  `four_monthly`), `discover_release(html)`, `parse_iima_csv(raw, dataset)`,
+  `reconcile_daily_monthly(daily, monthly)`, `load_india(frequency, ...)`, `iima_status(frequency, ...)`.
+  Caches parquet + json under `<data_dir>/factors/iima/`, 150-day stale threshold, 12 h retry gate,
+  reconciles daily compounding vs monthly within `1e-9` on every refresh.
+- [`backend/factordesk/config.py`](../backend/factordesk/config.py): `iima_release: str | None = None`;
+  [`.env.example`](../.env.example): `IIMA_RELEASE=` placeholder.
+- Tests: `backend/factordesk/tests/fixtures/iima_excerpt.py` (invented excerpts) and
+  `backend/factordesk/tests/test_iima.py` (11 offline tests + 1 `@pytest.mark.live` test).
 
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 

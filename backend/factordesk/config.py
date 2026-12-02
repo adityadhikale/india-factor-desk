@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     alpaca_secret_key: str = ""
     alpaca_data_feed: str = "iex"
     data_dir: Path = Path("data")
+    iima_release: str | None = None
 
     # Multi-ticker price downloads (YFinanceProvider.fetch_many). Yahoo publishes no rate limit,
     # so the defaults are deliberately gentle (wiki/decision-parallel-throttled-price-downloads.md).

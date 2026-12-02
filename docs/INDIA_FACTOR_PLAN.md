@@ -166,6 +166,16 @@ the set"), and `HookSpec` factor-set dimension.
   page, cache/refresh/stale rules, daily↔monthly reconciliation, sentinel/NaN handling). One `@live` test
   downloads the real file.
 
+**Phase 2 done (2026-12-02).** What landed:
+- `data/iima.py`: `IimaDataset` (`four_daily`, `four_monthly`), `discover_release`, `parse_iima_csv`
+  (strict `Date,SMB,HML,WML,MF,RF` header, `MF -> Mkt-RF`, `WML -> Mom`, percent -> decimal,
+  weekend rows kept, `NA -> NaN`, calendar month-end stamps, plausibility bounds),
+  `reconcile_daily_monthly` (`1e-9` tolerance), `load_india`, `iima_status` (150-day stale threshold,
+  12 h retry gate, atomic parquet + json cache under `<data_dir>/factors/iima/`).
+- `config.py` (`iima_release: str | None = None`) and `.env.example` (`IIMA_RELEASE=` placeholder).
+- `tests/fixtures/iima_excerpt.py` and `tests/test_iima.py` (11 offline tests + 1 `@pytest.mark.live`
+  test verified against the live IIMA release).
+
 ## Phase 3: INR currency
 - `data/fx.py`: add INR. ECB series `EXR.D.INR.EUR.SP00.A` (primary, generic path) and FRED `DEXINUS`
   (INR per USD) in `FRED_QUOTES` as fallback.
