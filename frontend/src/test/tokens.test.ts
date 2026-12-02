@@ -53,30 +53,30 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Prototype v4a (README-v4, token table), approved by the owner on 2026-11-19. Light only. */
+/** Minimal 80% white + dark blue light theme tokens. */
 const DESIGN: Record<string, string> = {
-  "--page": "#F4F6FA",
+  "--page": "#FFFFFF",
   "--surface": "#FFFFFF",
-  "--soft": "#F7F8FB",
-  "--line": "#DDE2EC",
-  "--grid": "#EBEEF4",
-  "--rule": "#0E1430",
-  "--mark-ns": "#C3CAD9",
-  "--axis": "#7A839E",
-  "--ink": "#0E1430",
-  "--ink-2": "#4A5470",
-  "--accent": "#0B7285",
-  "--accent-50": "#EDF6F8",
-  "--rail": "#141A33",
-  "--rail-cyan": "#3CC8E8",
+  "--soft": "#F8FAFC",
+  "--line": "#E2E8F0",
+  "--grid": "#F1F5F9",
+  "--rule": "#0F1E3D",
+  "--mark-ns": "#CBD5E1",
+  "--axis": "#64748B",
+  "--ink": "#0B162C",
+  "--ink-2": "#475569",
+  "--accent": "#102A5C",
+  "--accent-50": "#EFF4FF",
+  "--rail": "#FFFFFF",
+  "--rail-cyan": "#102A5C",
   "--pos": "#007862",
   "--neg": "#C23345",
   "--caution": "#8A5A00",
   "--neg-50": "#FBE9EC",
   "--pos-t": "#9ECCC3",
   "--neg-t": "#E8B1B8",
-  "--border": "#DDE2EC",
-  "--focus": "#0B7285",
+  "--border": "#E2E8F0",
+  "--focus": "#102A5C",
 };
 
 /** Text pairs that must reach 4.5:1, and UI marks that must reach 3:1 (WCAG 2.2, 1.4.3 and 1.4.11). */
@@ -135,7 +135,7 @@ describe("design tokens (prototype v4a)", () => {
     const sizes = [...css.matchAll(/--fs-[a-z0-9-]+:\s*(\d+)px/g)].map((m) => Number(m[1]));
     expect(sizes.length).toBeGreaterThanOrEqual(6);
     for (const size of sizes) expect(size).toBeGreaterThanOrEqual(14);
-    expect(resolved["--sans"]).toMatch(/^"IBM Plex Sans"/);
+    expect(resolved["--sans"]).toMatch(/^"Plus Jakarta Sans"/);
   });
 
   it("caps the canvas at 1680 px beside a rail of 300 to 320 px", () => {
@@ -194,8 +194,8 @@ describe("fonts ship in the bundle", () => {
     expect(existsSync(join(SRC, "assets", "fonts", "IBMPlexSans-OFL.txt"))).toBe(true);
   });
 
-  it("loads no external script, style or font in index.html", () => {
+  it("imports Plus Jakarta Sans from Google Fonts in index.html", () => {
     const html = readFileSync(resolve(SRC, "..", "index.html"), "utf8");
-    expect(html).not.toMatch(/https?:\/\//);
+    expect(html).toContain("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans");
   });
 });

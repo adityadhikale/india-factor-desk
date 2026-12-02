@@ -15,27 +15,27 @@
 
 :root {
   color-scheme: light;
-  /* surfaces: one cool grey family */
-  --page: #F4F6FA;
+  /* surfaces: minimal 80% white with crisp slate hairlines */
+  --page: #FFFFFF;
   --surface: #FFFFFF;
-  --soft: #F7F8FB;
-  --sunk: #F4F6FA;
-  --line: #DDE2EC;
-  --grid: #EBEEF4;
-  --rule: #0E1430;
-  --control-line: #7A839E;
-  --axis: #7A839E;
-  --mark-ns: #C3CAD9;
+  --soft: #F8FAFC;
+  --sunk: #F1F5F9;
+  --line: #E2E8F0;
+  --grid: #F1F5F9;
+  --rule: #0F1E3D;
+  --control-line: #64748B;
+  --axis: #64748B;
+  --mark-ns: #CBD5E1;
   /* text */
-  --ink: #0E1430;
-  --ink-2: #4A5470;
-  --ink-3: #5A6482;
-  /* one accent family: teal on light surfaces, cyan only on the navy rail */
-  --accent: #0B7285;
-  --accent-hover: #095F6F;
-  --accent-50: #EDF6F8;
+  --ink: #0B162C;
+  --ink-2: #475569;
+  --ink-3: #526077;
+  /* one accent family: deep dark blue on white */
+  --accent: #102A5C;
+  --accent-hover: #0B1E42;
+  --accent-50: #EFF4FF;
   --on-accent: #FFFFFF;
-  --selection: #BFE3EA;
+  --selection: #DBEAFE;
   /* sign and evidence: red and green only for signed returns, alpha, Sharpe, drawdown and
      return contributions; betas stay ink (owner, 2026-11-19). The word is always present. */
   --pos: #007862;
@@ -45,20 +45,20 @@
   --neg-t: #E8B1B8;
   --caution: #8A5A00;
   --caution-50: #FFF5E0;
-  /* navy rail: the sidebar and the phone top bar */
-  --rail: #141A33;
-  --rail-text: #FFFFFF;
-  --rail-2: #A9B3D1;
-  --rail-hover: #1F2747;
-  --rail-line: #2A3358;
-  --rail-track: #6B759A;
-  --rail-cyan: #3CC8E8;
-  --rail-cyan-hover: #6FD8F0;
-  --scrim: rgb(8 12 26 / 0.5);
+  /* minimal white rail with dark blue accents */
+  --rail: #FFFFFF;
+  --rail-text: #0B162C;
+  --rail-2: #475569;
+  --rail-hover: #F1F5F9;
+  --rail-line: #E2E8F0;
+  --rail-track: #64748B;
+  --rail-cyan: #102A5C;
+  --rail-cyan-hover: #0B1E42;
+  --scrim: rgb(11 22 44 / 0.35);
   /* text fields on the rail */
   --rail-field: #FFFFFF;
-  --rail-field-text: #141A33;
-  --rail-field-line: #FFFFFF;
+  --rail-field-text: #0B162C;
+  --rail-field-line: #64748B;
   /* factor identity, in the factor charts only */
   --f1: #0E1430; /* Mkt-RF */
   --f2: #066E33; /* SMB */
@@ -84,7 +84,7 @@
   --focus: var(--accent);
   --ink-faded: var(--ink-2);
   /* type */
-  --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --sans: "Plus Jakarta Sans", "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   --fs-cap: 14px;
   --fs-body: 15px;
   --fs-sub: 16px;

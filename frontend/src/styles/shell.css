@@ -11,6 +11,7 @@
 .sidebar {
   position: fixed; inset: 0 auto 0 0; width: var(--side-w); z-index: 40;
   display: flex; flex-direction: column; background: var(--rail); color: var(--rail-text);
+  border-right: 1px solid var(--rail-line);
 }
 .side-scroll {
   flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 16px 20px;
@@ -78,6 +79,7 @@
   .topbar {
     position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px;
     height: 56px; padding: 0 16px; background: var(--rail); color: var(--rail-text);
+    border-bottom: 1px solid var(--rail-line);
   }
   .menu-btn { margin-left: -10px; }
   .topbar .where { margin-left: auto; font-size: var(--fs-cap); font-weight: 600; color: var(--rail-text); }
