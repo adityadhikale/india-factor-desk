@@ -27,7 +27,7 @@ test("dashboard smoke on the fake backend", async ({ page }) => {
   });
 
   // Landing page and a ticker search.
-  await page.goto("/");
+  await page.goto("/?fs=us");
   const ticker = page.getByRole("combobox", { name: "Ticker" });
   await expect(ticker).toBeVisible();
   // No ticker yet: the range controls are disabled, with the reason as visible text.
