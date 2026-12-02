@@ -75,7 +75,7 @@ from factordesk.analytics.sample import (
 )
 from factordesk.analytics.subject import ReturnSubject, subject_from_history
 from factordesk.data import factors as factor_data
-from factordesk.data import french
+from factordesk.data import french, iima
 from factordesk.data.audit import AuditReport, audit_levels, audit_prices
 from factordesk.data.french import FactorSet
 from factordesk.data.prices import (
@@ -90,6 +90,7 @@ from factordesk.data.prices import (
     security_of,
     validate_ticker,
 )
+from factordesk.factor_sets import factor_set_spec
 from factordesk.report.schema import (
     AuditFinding,
     AuditStatus,
@@ -162,6 +163,16 @@ NOTE_EUROPE_FACTORS_SERIES = (
     "built in US dollars with the US one-month Treasury bill as the risk-free rate; they start "
     "in July 1990. The returns are taken to be in the report's currency."
 )
+NOTE_INDIA_FACTORS = (
+    "The factors are Indian Fama-French-Momentum factors from the IIM Ahmedabad data library "
+    "(Agarwalla, Jacob and Varma, 2013), built in Indian rupees with the 91-day Treasury bill as "
+    "the risk-free rate. US-only sections (shrunk betas, world beta, macro, energy) are hidden."
+)
+NOTE_INDIA_FACTORS_SERIES = (
+    "The factors are Indian Fama-French-Momentum factors from the IIM Ahmedabad data library "
+    "(Agarwalla, Jacob and Varma, 2013), built in Indian rupees. The returns are taken to be in "
+    "the report's currency."
+)
 NOTE_DESC = "Every statistic is descriptive and in-sample, not predictive."
 NOTE_US_FACTORS_SERIES = (
     "The factors are US Fama-French factors in USD, and the returns are taken to be in US "
@@ -180,6 +191,10 @@ NOTE_FF6 = (
     "Model: FF6, the five Fama-French factors plus momentum (Mom). The sample ends on the last "
     "date both factor files cover. Sections defined for the five-factor model only are not shown."
 )
+NOTE_CARHART = (
+    "Model: Carhart, the three Fama-French factors (market, size, value) plus momentum (Mom). "
+    "Sections defined for the base model only are not shown."
+)
 MOM_COLUMN = french.MOM
 """Column of the momentum factor in the French frame (``data.french.load_ff6``)."""
 
@@ -193,12 +208,18 @@ EUROPE_SOURCE_URL: dict[str, str] = {
     "monthly": french.DATASETS["europe5_monthly"].url,
 }
 """The French file behind each frequency for the Europe factor set."""
+INDIA_SOURCE_URL: dict[str, str] = {
+    "daily": iima.INDEX_URL,
+    "monthly": iima.INDEX_URL,
+}
+"""The IIMA library index behind each frequency for the India factor set."""
 
 _UNIT: dict[str, str] = {"daily": "trading days", "monthly": "months"}
 _SUBJECT_NOUN: dict[str, str] = {
     "ticker": "stock",
     "upload": "track record",
     "portfolio": "portfolio",
+    "fund": "fund",
 }
 
 NOT_DAILY_ROLLING = (
@@ -950,7 +971,7 @@ def assemble_report(
     already be that set's.
     """
     if not converted:
-        check_currency(ticker, security)
+        check_currency(ticker, security, reference_currency=reference_currency)
     history = unique_dates(history)
     subject = subject_from_history(
         history,
@@ -1023,17 +1044,15 @@ def _check_subject_currency(subject: ReturnSubject, reference: str) -> None:
 def _model_frame(factor_frame: pd.DataFrame, model: FactorModel) -> pd.DataFrame:
     """The factor frame the report's sample is built on.
 
-    FF5: the frame as given (a ``Mom`` column, when present, rides along for the alpha strip and
-    never removes a row). FF6: the rows where ``Mom`` exists, so every sample row has all six
-    factors; dates after the last momentum value become the uncovered tail. ``ValueError`` when
-    the frame has no ``Mom`` column.
+    Base models (``ff3``, ``ff5``): the frame as given (a ``Mom`` column, when present, rides along
+    for the alpha strip and never removes a row). Momentum models (``ff6``, ``carhart``): the rows
+    where ``Mom`` exists, so every sample row has momentum; dates without momentum become the
+    uncovered tail. ``ValueError`` when the frame has no ``Mom`` column.
     """
-    if model == "ff5":
+    if model in ("ff3", "ff5"):
         return factor_frame
     if MOM_COLUMN not in factor_frame.columns:
-        raise ValueError(
-            "the FF6 model needs the momentum factor (column 'Mom' of data.french.load_ff6)"
-        )
+        raise ValueError(f"the {model} model needs the momentum factor (column 'Mom')")
     keep = factor_frame[MOM_COLUMN].notna().to_numpy(dtype=bool)
     if bool(keep.all()):
         return factor_frame
@@ -1178,6 +1197,13 @@ def assemble_subject_report(
         if subject.history is not None
         else f"{subject.source} ({subject.frequency} returns)"
     )
+    _SOURCE_URLS = {
+        "us": FACTOR_SOURCE_URL,
+        "europe": EUROPE_SOURCE_URL,
+        "india": INDIA_SOURCE_URL,
+    }
+    spec = factor_set_spec(factor_set)
+    factors_source_url = _SOURCE_URLS[factor_set][subject.frequency]
     data = DataInfo(
         requested_start=sample.requested_start,
         requested_end=sample.requested_end,
@@ -1187,9 +1213,7 @@ def assemble_subject_report(
         factors_last_date=sample.factor_last_date,
         factors_downloaded_at=factors_downloaded_at,
         factors_days_behind=days_behind,
-        factors_source_url=(EUROPE_SOURCE_URL if factor_set == "europe" else FACTOR_SOURCE_URL)[
-            subject.frequency
-        ],
+        factors_source_url=factors_source_url,
         price_source=price_source,
         dropped_price_dates_after_factors=sample.uncovered.n,
         dropped_price_dates_before_factors=sample.n_before_factors,
@@ -1253,37 +1277,41 @@ def assemble_subject_report(
         make_sample_info=lambda window: _sample_info(sample, vintage, window),
         subject=subject,
         model=model,
+        factor_set=factor_set,
     )
-    ctx = _with_us_context(ctx, start, end)
+    if spec.us_sections:
+        ctx = _with_us_context(ctx, start, end)
     # Optional sections (schema v3 contract SC3.2), in panel-call order. Each hook sees only the
     # core; a hook outside its HookSpec (subject kind, frequency, model) leaves its field None.
     present = run_hooks(ctx)
-    europe = factor_set == "europe"
+    _ticker_notes = {
+        "us": NOTE_US_FACTORS,
+        "europe": NOTE_EUROPE_FACTORS,
+        "india": NOTE_INDIA_FACTORS,
+    }
+    _series_notes = {
+        "us": NOTE_US_FACTORS_SERIES,
+        "europe": NOTE_EUROPE_FACTORS_SERIES,
+        "india": NOTE_INDIA_FACTORS_SERIES,
+    }
     if subject.kind == "ticker":
-        notes = [
-            NOTE_DESC,
-            NOTE_VINTAGE,
-            NOTE_EUROPE_FACTORS if europe else NOTE_US_FACTORS,
-            NOTE_SURVIVORSHIP,
-        ]
+        notes = [NOTE_DESC, NOTE_VINTAGE, _ticker_notes[factor_set], NOTE_SURVIVORSHIP]
     else:
-        notes = [
-            NOTE_DESC,
-            NOTE_VINTAGE,
-            NOTE_EUROPE_FACTORS_SERIES if europe else NOTE_US_FACTORS_SERIES,
-        ]
+        notes = [NOTE_DESC, NOTE_VINTAGE, _series_notes[factor_set]]
     if not is_daily:
         notes.append(NOTE_MONTHLY_TEMPLATE.format(k=len(codes) + 1))
     if model == "ff6":
         notes.append(NOTE_FF6)
+    elif model == "carhart":
+        notes.append(NOTE_CARHART)
     notes.extend(french.stamp_notices(factor_frame.attrs))
     return FactorReport.model_validate(
         {
             "ticker": subject.label,
             "subject": _subject_info(subject),
             "currency": currency,
-            "model": "ff6" if model == "ff6" else None,
-            "factor_set": "europe" if europe else None,
+            "model": model if model in ("ff6", "carhart") else None,
+            "factor_set": None if factor_set == "us" else factor_set,
             "generated_at": now,
             "data": core.data,
             "regression": core.regression,
@@ -1312,6 +1340,10 @@ def build_report(
     start: date | None = None,
     end: date | None = None,
     section_inputs: SectionInputs | None = None,
+    factor_set: french.FactorSet = french.DEFAULT_FACTOR_SET,
+    model: FactorModel | None = None,
+    reference_currency: str | None = None,
+    frequency: french.Frequency = "daily",
 ) -> FactorReport:
     """Fetch factors and prices for ``ticker`` and build the validated ``FactorReport``.
 
@@ -1333,12 +1365,32 @@ def build_report(
         raise ValueError("now must be timezone-aware")
     now_utc = now.astimezone(UTC)
     symbol = validate_ticker(ticker)
+    spec = factor_set_spec(factor_set)
+    resolved_model: FactorModel = (
+        model if model is not None else ("carhart" if factor_set == "india" else "ff5")
+    )
+    ref_ccy = reference_currency if reference_currency is not None else spec.currency
 
     downloaded_at: datetime | None = None
     if factors is None:
-        factor_frame = factor_data.load_ff5_daily(now=now_utc)
-        status = factor_data.factor_status(now=now_utc)
-        downloaded_at = _as_utc(status.last_download_at) if status is not None else None
+        if factor_set == "india":
+            factor_frame = iima.load_india(frequency, now=now_utc)
+            status = iima.iima_status(frequency, now=now_utc)
+            downloaded_at = _as_utc(status.last_download_at) if status is not None else None
+        elif factor_set == "europe":
+            factor_frame = french.load_ff6(frequency, now=now_utc, factor_set="europe")
+            raw_dl = factor_frame.attrs.get("ff5", {}).get("downloaded_at")
+            downloaded_at = (
+                _as_utc(datetime.fromisoformat(raw_dl)) if isinstance(raw_dl, str) else None
+            )
+        elif resolved_model == "ff6":
+            factor_frame = french.load_ff6(frequency, now=now_utc, factor_set="us")
+            status = factor_data.factor_status(now=now_utc)
+            downloaded_at = _as_utc(status.last_download_at) if status is not None else None
+        else:
+            factor_frame = factor_data.load_ff5_daily(now=now_utc)
+            status = factor_data.factor_status(now=now_utc)
+            downloaded_at = _as_utc(status.last_download_at) if status is not None else None
     else:
         factor_frame = factors
 
@@ -1346,16 +1398,20 @@ def build_report(
         price_provider if price_provider is not None else YFinanceProvider(now=lambda: now_utc)
     )
     security = security_of(provider, symbol)
-    check_currency(symbol, security)
+    check_currency(symbol, security, reference_currency=ref_ccy)
     history = provider.fetch(symbol)
     inputs = (
         section_inputs
         if section_inputs is not None
-        else load_section_inputs(
-            now_utc,
-            offline=factors is not None,
-            factor_last_date=pd.Timestamp(factor_frame.index[-1]).date(),
-            price_provider=provider,
+        else (
+            load_section_inputs(
+                now_utc,
+                offline=factors is not None,
+                factor_last_date=pd.Timestamp(factor_frame.index[-1]).date(),
+                price_provider=provider,
+            )
+            if spec.us_sections
+            else SectionInputs()
         )
     )
     return assemble_report(
@@ -1368,6 +1424,9 @@ def build_report(
         end=end,
         section_inputs=inputs,
         security=security,
+        model=resolved_model,
+        reference_currency=ref_ccy,
+        factor_set=factor_set,
     )
 
 

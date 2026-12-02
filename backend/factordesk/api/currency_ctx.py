@@ -15,11 +15,13 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 import pandas as pd
 
 from factordesk.analytics.currency import convert_factors
 from factordesk.api.errors import ApiException
-from factordesk.data import fx, rates
+from factordesk.data import factors, fx, iima, rates
+from factordesk.factor_sets import FACTOR_SET_SPECS
 from factordesk.report.schema import CurrencyInfo, ReferenceCurrency
 
 FxLoader = Callable[[str, str, pd.DatetimeIndex], fx.FxResult]
@@ -30,17 +32,33 @@ brings them along)."""
 
 @dataclass(frozen=True)
 class CurrencySources:
-    """``fx_prices(ccy, ref, dates)``, ``fx_returns(ccy, ref, dates)``, ``eur_rate()`` and
-    ``chf_rate()`` (SARON; ``None``: the CHF Cash line keeps its ETF proxy)."""
+    """``fx_prices(ccy, ref, dates)``, ``fx_returns(ccy, ref, dates)``, ``eur_rate()``,
+    ``chf_rate()`` (SARON; ``None``: the CHF Cash line keeps its ETF proxy), and optional
+    ``usd_rate()`` / ``inr_rate()`` (daily decimal HPR cash series)."""
 
     fx_prices: FxLoader
     fx_returns: FxLoader
     eur_rate: Callable[[], rates.RateResult]
     chf_rate: Callable[[], rates.RateResult] | None = None
+    usd_rate: Callable[[], rates.RateResult] | None = None
+    inr_rate: Callable[[], rates.RateResult] | None = None
+
+
+def _daily_rf_loader(
+    loader: Callable[[], pd.DataFrame], label: str, credit: str
+) -> Callable[[], rates.RateResult]:
+    def _load() -> rates.RateResult:
+        try:
+            rf = loader()["RF"]
+        except (factors.FactorError, httpx.HTTPError, OSError) as exc:
+            return rates.RateResult(None, f"{label} RF is unavailable ({exc}).")
+        return rates.RateResult(rf, None, credit)
+
+    return _load
 
 
 def default_sources(data_dir: Path) -> CurrencySources:
-    """The real ECB and FRED loaders, caching under ``data_dir``."""
+    """The real ECB, FRED, French and IIMA loaders, caching under ``data_dir``."""
 
     def now() -> datetime:
         return datetime.now(UTC)
@@ -50,6 +68,16 @@ def default_sources(data_dir: Path) -> CurrencySources:
         fx_returns=lambda c, r, d: fx.fx_returns(c, r, d, data_dir=data_dir, now=now()),
         eur_rate=lambda: rates.load_eur_overnight(data_dir=data_dir, now=now()),
         chf_rate=lambda: rates.load_chf_overnight(data_dir=data_dir, now=now()),
+        usd_rate=_daily_rf_loader(
+            lambda: factors.load_ff5_daily(data_dir=data_dir, now=now()),
+            "French",
+            FACTOR_SET_SPECS["us"].source_label,
+        ),
+        inr_rate=_daily_rf_loader(
+            lambda: iima.load_india("daily", data_dir=data_dir, now=now()),
+            "IIMA",
+            FACTOR_SET_SPECS["india"].source_label,
+        ),
     )
 
 
@@ -107,14 +135,31 @@ class CurrencyContext:
         return self._fx(self._need().fx_returns, ccy, dates)
 
     def cash(self, dates: pd.DatetimeIndex) -> pd.Series:
-        """Euro cash return over each interval of ``dates``, indexed by ``dates[1:]``."""
+        """Reference-currency cash return over each interval of ``dates``, indexed by ``dates[1:]``.
+
+        EUR uses ECB €STR (annualised percent converted via ``rates.cash_returns``); USD and INR
+        use the published daily holding-period ``RF`` series (French and IIMA respectively).
+        """
+        sources = self._need()
+        if self.ref == "EUR":
+            if self._rate is None:
+                self._rate = sources.eur_rate()
+            if self._rate.rate is None:
+                raise unavailable(self._rate.notice or "no source answered")
+            self.note(self._rate.notice)
+            self.rate_credit = self._rate.credit or self.rate_credit
+            return rates.cash_returns(self._rate.rate, dates)
+
+        loader = sources.inr_rate if self.ref == "INR" else sources.usd_rate
+        if loader is None:
+            raise unavailable(f"this server has no {self.ref} cash-rate source")
         if self._rate is None:
-            self._rate = self._need().eur_rate()
+            self._rate = loader()
         if self._rate.rate is None:
             raise unavailable(self._rate.notice or "no source answered")
         self.note(self._rate.notice)
         self.rate_credit = self._rate.credit or self.rate_credit
-        return rates.cash_returns(self._rate.rate, dates)
+        return self._rate.rate.reindex(dates[1:]).astype("float64")
 
     def chf_ready(self) -> bool:
         """True when the CHF Cash line can earn SARON in this view: the rate loaded and the
@@ -156,9 +201,12 @@ class CurrencyContext:
         if ATTR in frame.attrs:  # already converted (a cached frame)
             self.absorb(frame)
             return frame
+        src_ccy = str(frame.attrs.get("currency", "USD")).upper()
+        if src_ccy == self.ref:
+            return frame
         dates = pd.DatetimeIndex(frame.index)
         mark = len(self.notes)
-        fx_ret = self.returns("USD", dates)
+        fx_ret = self.returns(src_ccy, dates)
         cash = self.cash(dates)
         out = convert_factors(frame, fx_ret, cash)
         # the first date has no return interval in any conversion: not a loss worth a notice

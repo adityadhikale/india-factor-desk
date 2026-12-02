@@ -369,11 +369,17 @@ def test_a_known_other_currency_is_refused_with_a_plain_message(currency: str) -
     assert raised.value.ticker == "SAP.DE" and raised.value.currency == currency
 
 
+def test_check_currency_accepts_explicit_reference_currency() -> None:
+    check_currency("RELIANCE.NS", Security(currency="INR"), reference_currency="INR")
+    with pytest.raises(UnsupportedCurrencyError):
+        check_currency("RELIANCE.NS", Security(currency="USD"), reference_currency="INR")
+
+
 # ------------------------------------------------------------------------------------------ schema
 def test_the_mock_report_carries_the_demo_security() -> None:
     rep = load_report(MOCK)
-    assert rep.schema_version == SCHEMA_VERSION == "4"
-    assert SUPPORTED_SCHEMA_VERSIONS == ("3", "4")
+    assert rep.schema_version == SCHEMA_VERSION == "5"
+    assert SUPPORTED_SCHEMA_VERSIONS == ("3", "4", "5")
     assert rep.data.security == SecurityInfo(
         name="Example Corp", currency="USD", exchange="NASDAQ", quote_type="Equity"
     )
@@ -425,7 +431,7 @@ def test_assemble_report_records_the_security(synthetic: tuple[PriceHistory, pd.
     assert rep.data.security == SecurityInfo(
         name="Zoom Communications, Inc.", currency="USD", exchange="NasdaqGS"
     )
-    assert rep.schema_version == "4"
+    assert rep.schema_version == "5"
 
 
 @pytest.mark.parametrize(
@@ -682,7 +688,8 @@ def test_the_static_header_writes_name_exchange_and_currency_as_a_sentence() -> 
         (SecurityInfo(), None),
         (SecurityInfo(name="Only Name"), "Only Name."),
         (SecurityInfo(currency="USD"), "Priced in US dollars."),
-        (SecurityInfo(currency="EUR"), "Priced in EUR."),
+        (SecurityInfo(currency="EUR"), "Priced in euros."),
+        (SecurityInfo(currency="INR"), "Priced in Indian rupees."),
         (SecurityInfo(exchange="NYSEArca"), "Listed on NYSE Arca."),
         (SecurityInfo(name="Foo Inc.", exchange="NASDAQ"), "Foo Inc. Listed on NASDAQ."),
         (

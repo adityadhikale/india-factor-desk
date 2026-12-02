@@ -3,7 +3,7 @@
   "info": {
     "title": "factordesk",
     "summary": "Local Fama-French 5-factor analysis API.",
-    "version": "4"
+    "version": "5"
   },
   "paths": {
     "/api/health": {
@@ -30,6 +30,25 @@
         "summary": "Get Factor Status",
         "description": "Coverage and age of the cached factor file; ``available`` is false when none.",
         "operationId": "get_factor_status_api_factors_status_get",
+        "parameters": [
+          {
+            "name": "factor_set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "us",
+                "europe",
+                "india"
+              ],
+              "type": "string",
+              "description": "Regional factor set: us, europe, or india.",
+              "default": "us",
+              "title": "Factor Set"
+            },
+            "description": "Regional factor set: us, europe, or india."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -37,6 +56,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FactorDataStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -49,6 +78,25 @@
         "summary": "Refresh Factors",
         "description": "Force a factor download. Calls made while one runs join it; a failure keeps the cache.",
         "operationId": "refresh_factors_api_factors_refresh_post",
+        "parameters": [
+          {
+            "name": "factor_set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "us",
+                "europe",
+                "india"
+              ],
+              "type": "string",
+              "description": "Regional factor set: us, europe, or india.",
+              "default": "us",
+              "title": "Factor Set"
+            },
+            "description": "Regional factor set: us, europe, or india."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -76,6 +124,93 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/funds": {
+      "get": {
+        "summary": "Search Funds",
+        "description": "Search AMFI growth mutual-fund schemes by name, AMC, or scheme code.",
+        "operationId": "search_funds_api_funds_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Scheme name or code substring.",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Scheme name or code substring."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "Maximum results.",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum results."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmfiFundSearch"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data source could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The downloaded factor file failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -238,32 +373,43 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "ff5",
-                "ff6"
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-              "default": "ff5",
               "title": "Model"
-            },
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+            }
           },
           {
             "name": "ccy",
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "USD",
-                "EUR"
+              "anyOf": [
+                {
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "INR"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Reference currency of every figure: USD (default) or EUR.",
-              "default": "USD",
               "title": "Ccy"
-            },
-            "description": "Reference currency of every figure: USD (default) or EUR."
+            }
           },
           {
             "name": "factor_set",
@@ -272,7 +418,8 @@
             "schema": {
               "enum": [
                 "us",
-                "europe"
+                "europe",
+                "india"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -392,8 +539,10 @@
             "required": false,
             "schema": {
               "enum": [
+                "ff3",
                 "ff5",
-                "ff6"
+                "ff6",
+                "carhart"
               ],
               "type": "string",
               "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
@@ -663,8 +812,10 @@
             "required": false,
             "schema": {
               "enum": [
+                "ff3",
                 "ff5",
-                "ff6"
+                "ff6",
+                "carhart"
               ],
               "type": "string",
               "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
@@ -768,16 +919,22 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "USD",
-                "EUR"
+              "anyOf": [
+                {
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "INR"
+                  ],
+                  "type": "string",
+                  "description": "Reference currency of every figure: USD (default) or EUR."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Reference currency of every figure: USD (default) or EUR.",
-              "default": "USD",
               "title": "Ccy"
-            },
-            "description": "Reference currency of every figure: USD (default) or EUR."
+            }
           },
           {
             "name": "factor_set",
@@ -786,7 +943,8 @@
             "schema": {
               "enum": [
                 "us",
-                "europe"
+                "europe",
+                "india"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -952,32 +1110,45 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "ff5",
-                "ff6"
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string",
+                  "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-              "default": "ff5",
               "title": "Model"
-            },
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+            }
           },
           {
             "name": "ccy",
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "USD",
-                "EUR"
+              "anyOf": [
+                {
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "INR"
+                  ],
+                  "type": "string",
+                  "description": "Reference currency of every figure: USD (default) or EUR."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Reference currency of every figure: USD (default) or EUR.",
-              "default": "USD",
               "title": "Ccy"
-            },
-            "description": "Reference currency of every figure: USD (default) or EUR."
+            }
           },
           {
             "name": "factor_set",
@@ -986,7 +1157,8 @@
             "schema": {
               "enum": [
                 "us",
-                "europe"
+                "europe",
+                "india"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -1152,16 +1324,23 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "ff5",
-                "ff6"
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string",
+                  "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-              "default": "ff5",
               "title": "Model"
-            },
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+            }
           },
           {
             "name": "factor_set",
@@ -1170,7 +1349,8 @@
             "schema": {
               "enum": [
                 "us",
-                "europe"
+                "europe",
+                "india"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -1287,8 +1467,10 @@
           "model": {
             "type": "string",
             "enum": [
+              "ff3",
               "ff5",
-              "ff6"
+              "ff6",
+              "carhart"
             ],
             "title": "Model",
             "description": "Factor model of the report."
@@ -1548,6 +1730,77 @@
         ],
         "title": "AlphaWindow",
         "description": "One disjoint one-year window of family FR1."
+      },
+      "AmfiFundItem": {
+        "properties": {
+          "scheme_code": {
+            "type": "string",
+            "title": "Scheme Code",
+            "description": "AMFI numeric scheme code."
+          },
+          "scheme_name": {
+            "type": "string",
+            "title": "Scheme Name",
+            "description": "Display name (includes Direct vs Regular plan)."
+          },
+          "plan": {
+            "type": "string",
+            "title": "Plan",
+            "description": "Direct Plan, Regular Plan, or empty when unspecified."
+          },
+          "amc": {
+            "type": "string",
+            "title": "Amc",
+            "description": "Asset management company."
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "AMFI scheme category."
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin",
+            "description": "ISIN growth code when published."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scheme_code",
+          "scheme_name",
+          "plan",
+          "amc",
+          "category",
+          "isin"
+        ],
+        "title": "AmfiFundItem",
+        "description": "One AMFI growth mutual-fund scheme returned by ``GET /api/funds``."
+      },
+      "AmfiFundSearch": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AmfiFundItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AmfiFundSearch",
+        "description": "Search results from ``GET /api/funds?q=``."
       },
       "ApiError": {
         "properties": {
@@ -2042,8 +2295,10 @@
           "model": {
             "type": "string",
             "enum": [
+              "ff3",
               "ff5",
-              "ff6"
+              "ff6",
+              "carhart"
             ],
             "title": "Model",
             "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
@@ -2053,7 +2308,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Record Currency",
             "description": "Currency of the record itself: USD (default) or EUR.",
@@ -2063,7 +2319,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Ccy",
             "description": "Reference currency of the report: USD or EUR.",
@@ -2073,7 +2330,8 @@
             "type": "string",
             "enum": [
               "us",
-              "europe"
+              "europe",
+              "india"
             ],
             "title": "Factor Set",
             "description": "Regional Fama-French factor set: us (default) or europe.",
@@ -2119,43 +2377,66 @@
             "description": "gross or net of fees; empty when unknown."
           },
           "model": {
-            "type": "string",
-            "enum": [
-              "ff5",
-              "ff6"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ff3",
+                  "ff5",
+                  "ff6",
+                  "carhart"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Model",
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-            "default": "ff5"
+            "description": "Factor model: ff5/ff6 (US/Europe) or ff3/carhart (India)."
           },
           "record_currency": {
-            "type": "string",
-            "enum": [
-              "USD",
-              "EUR"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "INR"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Record Currency",
-            "description": "Currency of the record itself: USD (default) or EUR.",
-            "default": "USD"
+            "description": "Currency of the record itself: USD, EUR, or INR."
           },
           "ccy": {
-            "type": "string",
-            "enum": [
-              "USD",
-              "EUR"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "INR"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Ccy",
-            "description": "Reference currency of the report: USD or EUR.",
-            "default": "USD"
+            "description": "Reference currency of the report: USD, EUR, or INR."
           },
           "factor_set": {
             "type": "string",
             "enum": [
               "us",
-              "europe"
+              "europe",
+              "india"
             ],
             "title": "Factor Set",
-            "description": "Regional Fama-French factor set: us (default) or europe.",
+            "description": "Regional factor set: us (default), europe, or india.",
             "default": "us"
           }
         },
@@ -2196,7 +2477,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Reference",
             "description": "Currency of every figure in the report."
@@ -3113,7 +3395,7 @@
           "schema_version": {
             "type": "string",
             "title": "Schema Version",
-            "default": "4"
+            "default": "5"
           },
           "ticker": {
             "type": "string",
@@ -3135,27 +3417,33 @@
             "anyOf": [
               {
                 "type": "string",
-                "const": "ff6"
+                "enum": [
+                  "ff6",
+                  "carhart"
+                ]
               },
               {
                 "type": "null"
               }
             ],
             "title": "Model",
-            "description": "Factor model of the regression when it is not FF5: ff6 = FF5 + momentum (Mom). Absent (not null) for an FF5 report."
+            "description": "Factor model of the regression when it is not the set's base model (ff6 for Ken French, carhart for India). Absent (not null) for a base-model report."
           },
           "factor_set": {
             "anyOf": [
               {
                 "type": "string",
-                "const": "europe"
+                "enum": [
+                  "europe",
+                  "india"
+                ]
               },
               {
                 "type": "null"
               }
             ],
             "title": "Factor Set",
-            "description": "Regional factor set of the regression when it is not the US one: europe = the Ken French Developed Europe factors (in US dollars). Absent (not null) for a report on the US factors."
+            "description": "Regional factor set of the regression when it is not the US one: europe = Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR). Absent (not null) for a report on the US factors."
           },
           "currency": {
             "anyOf": [
@@ -5695,7 +5983,8 @@
             "type": "string",
             "enum": [
               "USD",
-              "EUR"
+              "EUR",
+              "INR"
             ],
             "title": "Reference Currency",
             "description": "Currency of the backtest and of every figure of the report; left out of the JSON when USD.",
@@ -5705,7 +5994,8 @@
             "type": "string",
             "enum": [
               "us",
-              "europe"
+              "europe",
+              "india"
             ],
             "title": "Factor Set",
             "description": "Regional Fama-French factor set of the report: us (default) or europe (Developed Europe, in US dollars); left out of the JSON when us.",
@@ -9381,7 +9671,8 @@
             "enum": [
               "ticker",
               "upload",
-              "portfolio"
+              "portfolio",
+              "fund"
             ],
             "title": "Kind",
             "description": "ticker, upload (track record) or portfolio."

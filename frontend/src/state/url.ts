@@ -67,7 +67,7 @@ export const EMPTY_URL_STATE: UrlState = {
 };
 
 /** The server's ticker pattern (`validate_ticker`): 1 to 12 of letters, digits and . ^ = -, not starting with a dot. */
-const TICKER_PATTERN = /^[A-Za-z0-9.^=-]{1,12}$/;
+const TICKER_PATTERN = /^[A-Za-z0-9.^=&-]{1,20}$/;
 
 export type TickerCheck = { ok: true; ticker: string } | { ok: false; message: string };
 

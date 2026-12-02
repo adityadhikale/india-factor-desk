@@ -111,7 +111,7 @@ def test_all_sections_round_trip_through_the_schema() -> None:
     assert report.data.security is not None
     again = FactorReport.model_validate_json(report.model_dump_json())
     assert again == report
-    assert again.schema_version == "4"
+    assert again.schema_version == "5"
 
 
 def test_the_pipeline_report_round_trips_with_every_section() -> None:

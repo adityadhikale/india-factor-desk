@@ -168,11 +168,51 @@ def _parser() -> argparse.ArgumentParser:
         metavar="YYYY-MM-DD",
         help="last requested date (default: the end of the price history)",
     )
+    rep.add_argument(
+        "--factor-set",
+        choices=("us", "europe", "india"),
+        default="us",
+        help="regional factor set (default: us)",
+    )
+    rep.add_argument(
+        "--model",
+        choices=("ff3", "ff5", "ff6", "carhart"),
+        default=None,
+        help="regression model (default: ff5 for us/europe, carhart for india)",
+    )
+    rep.add_argument(
+        "--ccy",
+        choices=("USD", "EUR", "INR"),
+        default=None,
+        help="reference currency (default: factor set native currency)",
+    )
+    rep.add_argument(
+        "--frequency",
+        choices=("daily", "monthly"),
+        default="daily",
+        help="factor frequency (default: daily)",
+    )
 
     fac = sub.add_parser("factors", help="manage the cached Fama-French factor file")
     fac_sub = fac.add_subparsers(dest="factors_command", required=True, metavar="ACTION")
-    fac_sub.add_parser("refresh", help="download the latest factor file and portfolio files now")
-    fac_sub.add_parser("status", help="show the cached factor file's coverage and age")
+    fac_ref = fac_sub.add_parser(
+        "refresh", help="download the latest factor file and portfolio files now"
+    )
+    fac_ref.add_argument(
+        "--set",
+        dest="factor_set",
+        choices=("us", "europe", "india"),
+        default="us",
+        help="factor set to refresh (default: us)",
+    )
+    fac_stat = fac_sub.add_parser("status", help="show the cached factor file's coverage and age")
+    fac_stat.add_argument(
+        "--set",
+        dest="factor_set",
+        choices=("us", "europe", "india"),
+        default="us",
+        help="factor set to inspect (default: us)",
+    )
 
     srv = sub.add_parser("serve", help="serve the local dashboard (API and built web page)")
     srv.add_argument(
@@ -213,7 +253,50 @@ def _print_status(status: FactorStatus) -> None:
     print(f"Source: {status.source_url}")
 
 
-def _cmd_factors(action: str, now: datetime) -> int:
+def _cmd_factors(action: str, now: datetime, factor_set: str = "us") -> int:
+    if factor_set == "india":
+        from factordesk.data.iima import iima_status, load_india
+
+        if action == "status":
+            status = iima_status("daily", now=now)
+            if status is None:
+                _err("no India factor data cached; run 'factordesk factors refresh --set india'")
+                return EXIT_DATA
+            _print_status(status)
+            return EXIT_OK
+        try:
+            load_india("daily", refresh=True, now=now)
+        except (FactorDownloadError, httpx.HTTPError, OSError) as exc:
+            _err(f"could not download the IIMA factor file ({exc}); check your network connection")
+            return EXIT_NETWORK
+        except FactorDataError as exc:
+            _err(f"the downloaded IIMA factor file failed validation ({exc}); the cache was kept")
+            return EXIT_DATA
+        status = iima_status("daily", now=now)
+        if status is None:  # pragma: no cover
+            _err("refresh finished but no India factor data is cached")
+            return EXIT_DATA
+        print("India factor file refreshed.")
+        _print_status(status)
+        return EXIT_OK
+    if factor_set == "europe":
+        from factordesk.data.french import load_ff6
+
+        if action == "status":
+            _err(
+                "status is not supported for europe; run 'factordesk factors refresh --set europe'"
+            )
+            return EXIT_USAGE
+        try:
+            load_ff6("daily", refresh=True, now=now, factor_set="europe")
+        except (FactorDownloadError, httpx.HTTPError, OSError) as exc:
+            _err(f"could not download the Europe factor file ({exc}); check your network")
+            return EXIT_NETWORK
+        except FactorDataError as exc:
+            _err(f"the downloaded Europe factor file failed validation ({exc})")
+            return EXIT_DATA
+        print("Europe factor files refreshed.")
+        return EXIT_OK
     if action == "status":
         status = factor_status(now=now)
         if status is None:
@@ -278,7 +361,16 @@ def _cmd_report(
 
     try:
         report = build_report(
-            symbol, price_provider=price_provider, factors=factors, now=now, start=start, end=end
+            symbol,
+            price_provider=price_provider,
+            factors=factors,
+            now=now,
+            start=start,
+            end=end,
+            factor_set=getattr(args, "factor_set", "us"),
+            model=getattr(args, "model", None),
+            reference_currency=getattr(args, "ccy", None),
+            frequency=getattr(args, "frequency", "daily"),
         )
     except InsufficientHistoryError as exc:
         _err(
@@ -503,7 +595,7 @@ def main(
         return _cmd_serve(args)
     when = now if now is not None else datetime.now(UTC)
     if args.command == "factors":
-        return _cmd_factors(str(args.factors_command), when)
+        return _cmd_factors(str(args.factors_command), when, str(getattr(args, "factor_set", "us")))
     return _cmd_report(args, price_provider, factors, when)
 
 

@@ -8,7 +8,7 @@ this module reads no disk and no network.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,9 +24,11 @@ from factordesk.data.factors import (
     factor_status,
     load_ff5_daily,
 )
+from factordesk.data.french import FactorSet
 from factordesk.data.prices import PriceProvider, YFinanceProvider
 
 if TYPE_CHECKING:
+    from factordesk.data.amfi import AmfiFundHistory, AmfiScheme
     from factordesk.section_hooks.context import (
         EnergyInput,
         MacroInput,
@@ -83,11 +85,17 @@ class AppDeps:
     FF6 model and the alpha strip of every report. May raise ``FactorError``: an FF6 report then
     fails, an FF5 report falls back to ``load_factors`` without the strip. ``None``: not wired, so
     FF6 is refused and FF5 reports have no alpha strip."""
-    load_europe_ff6: Callable[[datetime], pd.DataFrame] | None = None
-    """The daily FF6 frame of the Developed Europe factor set (``data.french.load_ff6("daily",
-    factor_set="europe")``, in US dollars), used when a request asks for ``factor_set=europe``.
-    May raise ``FactorError``: the request then fails. ``None``: not wired, so the Europe set is
-    refused."""
+    load_set_frame: Mapping[FactorSet, Callable[[datetime], pd.DataFrame]] | None = None
+    """Daily factor frames by regional set (e.g. ``"europe"``, ``"india"``). May raise
+    ``FactorError``: the request then fails. ``None`` or missing key: that set is refused."""
+    set_status: Callable[[FactorSet, datetime], FactorStatus | None] | None = None
+    """Optional status lookup for non-US factor sets."""
+    refresh_set: Callable[[FactorSet, datetime], None] | None = None
+    """Optional forced refresh for non-US factor sets."""
+    load_schemes: Callable[[datetime], list[AmfiScheme]] | None = None
+    """AMFI scheme master loader for ``GET /api/funds``."""
+    load_fund: Callable[[str, datetime], AmfiFundHistory] | None = None
+    """AMFI fund NAV history loader for ``MF:<scheme_code>`` reports."""
     currency: CurrencySources | None = None
     """Exchange rates and the euro cash rate of the EUR view. ``None``: not wired, so the EUR view
     is refused with a 503 (and a listing in another currency cannot be converted)."""
@@ -116,6 +124,32 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         from factordesk.data.french import load_ff6
 
         return load_ff6("daily", data_dir=data_dir, now=now, factor_set="europe")
+
+    def load_india_daily(now: datetime) -> pd.DataFrame:
+        from factordesk.data.iima import load_india
+
+        return load_india("daily", data_dir=data_dir, now=now)
+
+    def set_status_fn(factor_set: FactorSet, now: datetime) -> FactorStatus | None:
+        if factor_set == "us":
+            return factor_status(data_dir=data_dir, now=now)
+        if factor_set == "india":
+            from factordesk.data.iima import iima_status
+
+            return iima_status("daily", data_dir=data_dir, now=now)
+        return None
+
+    def refresh_set_fn(factor_set: FactorSet, now: datetime) -> None:
+        if factor_set == "india":
+            from factordesk.data.iima import load_india
+
+            load_india("daily", refresh=True, data_dir=data_dir, now=now)
+        elif factor_set == "europe":
+            from factordesk.data.french import load_ff6
+
+            load_ff6("daily", refresh=True, data_dir=data_dir, now=now, factor_set="europe")
+        else:
+            load_ff5_daily(refresh=True, data_dir=data_dir, now=now)
 
     def status(now: datetime) -> FactorStatus | None:
         return factor_status(data_dir=data_dir, now=now)
@@ -166,6 +200,16 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
 
         return load_energy_input(price_provider, data_dir=data_dir, now=utc_now())
 
+    def load_schemes_fn(now: datetime) -> list[AmfiScheme]:
+        from factordesk.data.amfi import load_scheme_master
+
+        return load_scheme_master(data_dir=data_dir, now=now)
+
+    def load_fund_fn(code: str, now: datetime) -> AmfiFundHistory:
+        from factordesk.data.amfi import load_fund_nav
+
+        return load_fund_nav(code, data_dir=data_dir, now=now)
+
     return AppDeps(
         price_provider=price_provider,
         load_factors=load_factors,
@@ -180,6 +224,10 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         load_macro=macro,
         load_energy=energy,
         load_ff6=load_ff6_daily,
-        load_europe_ff6=load_europe_ff6_daily,
+        load_set_frame={"europe": load_europe_ff6_daily, "india": load_india_daily},
+        set_status=set_status_fn,
+        refresh_set=refresh_set_fn,
+        load_schemes=load_schemes_fn,
+        load_fund=load_fund_fn,
         currency=default_sources(data_dir),
     )

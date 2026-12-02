@@ -264,7 +264,7 @@ def test_yfinance_value_error_becomes_price_data_error(
         " ",
         "SPY ",
         "SP Y",
-        "AAAAAAAAAAAAA",  # 13 characters
+        "A" * 21,  # 21 characters
         ".hidden",
         "..",
         "A\x00B",
@@ -283,7 +283,10 @@ def test_bad_tickers_are_rejected_before_any_io(
     assert not (tmp_path / "prices").exists()
 
 
-@pytest.mark.parametrize("good", ["SPY", "brk-b", "BRK.B", "^GSPC", "EURUSD=X", "A"])
+@pytest.mark.parametrize(
+    "good",
+    ["SPY", "brk-b", "BRK.B", "^GSPC", "EURUSD=X", "A", "BAJAJFINSV.NS", "M&M.NS", "500325.BO"],
+)
 def test_good_tickers_are_accepted(good: str) -> None:
     assert validate_ticker(good) == good.upper()
 

@@ -38,7 +38,7 @@ describe("parseUrl", () => {
   it("drops invalid values", () => {
     expect(parseUrl("?t=BRK%20B&range=YTD&win=60&start=2023-02-30&end=soon")).toEqual(EMPTY_URL_STATE);
     expect(parseUrl("?t=.HIDDEN")).toEqual(EMPTY_URL_STATE);
-    expect(parseUrl("?t=ABCDEFGHIJKLM")).toEqual(EMPTY_URL_STATE);
+    expect(parseUrl("?t=ABCDEFGHIJKLMNOPQRSTU")).toEqual(EMPTY_URL_STATE);
     expect(parseUrl("?t=&range=1Y")).toEqual(EMPTY_URL_STATE);
   });
 

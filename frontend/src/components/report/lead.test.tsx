@@ -81,7 +81,8 @@ describe("Header", () => {
 
   it("leaves out the parts Yahoo did not give", () => {
     expect(listingLine({ exchange: "NasdaqGS" })).toBe("Listed on NasdaqGS");
-    expect(listingLine({ currency: "EUR" })).toBe("Priced in EUR");
+    expect(listingLine({ currency: "EUR" })).toBe("Priced in euros");
+    expect(listingLine({ currency: "INR" })).toBe("Priced in Indian rupees");
     expect(listingLine({ name: "X" })).toBeNull();
     const r = cloneReport();
     (r.data as { security?: unknown }).security = { name: null, quote_type: "MUTUALFUND" };
@@ -189,7 +190,7 @@ describe("Colophon", () => {
   it("states the schema, the generated time and the disclaimer", () => {
     const { container } = render(<Colophon report={mockReport} />);
     expect(container.querySelector("footer.colophon p")?.textContent).toBe(
-      "factordesk report, schema v4, generated 18 Nov 2026, 09:30 UTC. Descriptive statistics on past data; nothing here is a forecast or advice.",
+      "factordesk report, schema v5, generated 18 Nov 2026, 09:30 UTC. Descriptive statistics on past data; nothing here is a forecast or advice.",
     );
   });
 });

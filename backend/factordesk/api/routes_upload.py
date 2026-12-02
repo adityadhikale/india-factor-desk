@@ -26,8 +26,14 @@ from factordesk.analytics.subject import subject_from_monthly_returns
 from factordesk.api.currency_ctx import CurrencyContext
 from factordesk.api.errors import UPLOAD_PATHS, UPLOAD_REPORT_PATH, ApiException, to_api_exception
 from factordesk.api.runtime import Runtime, get_runtime
+from factordesk.api.service import (
+    default_ccy_for_set,
+    default_model_for_set,
+    validate_model_for_set,
+)
 from factordesk.data.factors import FactorError
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet, load_ff5_monthly, load_ff6
+from factordesk.data.iima import load_india
 from factordesk.data.upload import (
     MAX_UPLOAD_BYTES,
     UploadError,
@@ -35,6 +41,7 @@ from factordesk.data.upload import (
     parse_gross_net,
     parse_monthly_csv,
 )
+from factordesk.factor_sets import factor_set_spec
 from factordesk.report.schema import ApiError, FactorModel, FactorReport, ReferenceCurrency
 
 logger = logging.getLogger(__name__)
@@ -140,7 +147,10 @@ def monthly_frame(
     FF5 falls back to the FF5 file without the alpha strip when momentum cannot be loaded; FF6
     raises the loader's error. ``factor_set`` picks the US (default) or Developed Europe files.
     """
+    validate_model_for_set(model, factor_set)
     data_dir = runtime.deps.data_dir
+    if factor_set == "india":
+        return load_india("monthly", data_dir=data_dir, now=now)
     try:
         return load_ff6("monthly", data_dir=data_dir, now=now, factor_set=factor_set)
     except (FactorError, OSError):
@@ -248,15 +258,22 @@ def _build_upload_report(
         ) from exc
     now = runtime.deps.now().astimezone(UTC)
     progress.step("factors")
+    validate_model_for_set(model, factor_set)
     frame = monthly_frame(model, runtime, now, factor_set)
+    spec = factor_set_spec(factor_set)
     load_macro = runtime.deps.load_macro
     load_energy = runtime.deps.load_energy
     reference = None
     # Macro, energy and world beta keep US inputs: with another factor set they read the US frame.
-    us_frame = frame if factor_set == "us" else monthly_frame(model, runtime, now, "us")
-    if ccy == "EUR":
-        usd_rf = us_frame["RF"]  # the dollar risk-free rate, before the frame is converted
+    us_frame = (
+        frame
+        if factor_set == "us" or not spec.us_sections
+        else monthly_frame(model, runtime, now, "us")
+    )
+    if str(frame.attrs.get("currency", "USD")).upper() != ccy:
         frame = ctx.factors(frame)
+    if spec.us_sections and ccy != "USD":
+        usd_rf = us_frame["RF"]  # the dollar risk-free rate, before the frame is converted
         if factor_set != "us":
             us_frame = ctx.factors(us_frame)
         reference = ReferenceInput(lambda dates: ctx.returns("USD", dates), usd_rf)
@@ -267,7 +284,9 @@ def _build_upload_report(
             macro=None if load_macro is None else load_macro(),
             energy=None if load_energy is None else load_energy(),
             reference=reference,
-            us_factors=None if factor_set == "us" else UsFactorsInput(us_frame),
+            us_factors=None
+            if not spec.us_sections or factor_set == "us"
+            else UsFactorsInput(us_frame),
         )
     )
     try:
@@ -302,17 +321,20 @@ async def upload_report(
         str | None, Form(description="gross or net of fees; empty when unknown.")
     ] = None,
     model: Annotated[
-        FactorModel, Form(description="Factor model: ff5 (default) or ff6 (FF5 plus momentum).")
-    ] = "ff5",
+        FactorModel | None,
+        Form(description="Factor model: ff5/ff6 (US/Europe) or ff3/carhart (India)."),
+    ] = None,
     record_currency: Annotated[
-        ReferenceCurrency, Form(description="Currency of the record itself: USD (default) or EUR.")
-    ] = "USD",
+        ReferenceCurrency | None,
+        Form(description="Currency of the record itself: USD, EUR, or INR."),
+    ] = None,
     ccy: Annotated[
-        ReferenceCurrency, Form(description="Reference currency of the report: USD or EUR.")
-    ] = "USD",
+        ReferenceCurrency | None,
+        Form(description="Reference currency of the report: USD, EUR, or INR."),
+    ] = None,
     factor_set: Annotated[
         FactorSet,
-        Form(description="Regional Fama-French factor set: us (default) or europe."),
+        Form(description="Regional factor set: us (default), europe, or india."),
     ] = "us",
 ) -> FactorReport:
     """The factor report of an uploaded monthly track record (kept in memory, never stored)."""
@@ -321,6 +343,19 @@ async def upload_report(
     await file.close()
     if len(raw) > MAX_UPLOAD_BYTES:
         raise _too_large()
+    resolved_model = model if model is not None else default_model_for_set(factor_set)
+    resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
+    resolved_rec = (
+        record_currency if record_currency is not None else default_ccy_for_set(factor_set)
+    )
     return await runtime.run(
-        build_upload_report, raw, name, gross_net, runtime, model, record_currency, ccy, factor_set
+        build_upload_report,
+        raw,
+        name,
+        gross_net,
+        runtime,
+        resolved_model,
+        resolved_rec,
+        resolved_ccy,
+        factor_set,
     )

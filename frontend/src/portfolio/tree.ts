@@ -69,7 +69,7 @@ export interface LibraryLineLike {
   proxy_kind: "etf" | "risk_free" | "listed_proxy" | "none";
 }
 
-const TICKER_RE = /^[A-Za-z0-9.^=-]{1,12}$/;
+const TICKER_RE = /^[A-Za-z0-9.^=&-]{1,20}$/;
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 // ----------------------------------------------------------------------------------- helpers

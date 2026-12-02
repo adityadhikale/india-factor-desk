@@ -33,13 +33,14 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Hashable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 from fastapi import Request
 
 from factordesk import progress
 from factordesk.analytics.currency import convert_history, listing_currency
+from factordesk.analytics.subject import subject_from_fund
 from factordesk.api import ranges
 from factordesk.api.currency_ctx import CurrencyContext, clip_window
 from factordesk.api.errors import ApiException, to_api_exception
@@ -47,6 +48,7 @@ from factordesk.api.runtime import Runtime
 from factordesk.data.factors import FactorError, FactorStatus
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.data.prices import PriceHistory, Security, security_of
+from factordesk.factor_sets import factor_set_spec
 from factordesk.report.render_html import render_report_html
 from factordesk.report.schema import (
     CurrencyInfo,
@@ -252,6 +254,30 @@ def _utc(ts: datetime | None) -> datetime | None:
     return ts.replace(tzinfo=UTC) if ts.utcoffset() is None else ts.astimezone(UTC)
 
 
+def validate_model_for_set(model: FactorModel, factor_set: FactorSet) -> None:
+    """Refuse a model that the factor set's layout does not support (HTTP 400)."""
+    spec = factor_set_spec(factor_set)
+    if model not in spec.layout.report_models:
+        allowed = ", ".join(spec.layout.report_models)
+        raise ApiException(
+            "bad_request",
+            f"The {model!r} model is not supported for factor set {factor_set!r}.",
+            f"Use one of: {allowed}.",
+        )
+
+
+def default_model_for_set(factor_set: FactorSet) -> FactorModel:
+    """Default regression model for a factor set (FF5 for US/Europe, Carhart for India)."""
+    if factor_set == "india":
+        return "carhart"
+    return "ff5"
+
+
+def default_ccy_for_set(factor_set: FactorSet) -> ReferenceCurrency:
+    """Default reference currency for a factor set (the set's native currency)."""
+    return factor_set_spec(factor_set).currency
+
+
 class ReportService:
     """Builds reports, range options and HTML downloads from the injected collaborators."""
 
@@ -322,16 +348,22 @@ class ReportService:
         started: float,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
     ) -> FactorReport:
+        validate_model_for_set(model, factor_set)
         ranges.check_request(preset, start, end)
         now = self._now()
         loaded = await self._factors_shown()
-        cold = (ticker, now.date()) not in self.prices
+        cold = not ticker.startswith("MF:") and (ticker, now.date()) not in self.prices
         if cold:  # a warm run may still end in a cache hit, which reports no steps
             progress.step("prices")
         base = await self._set_frame(loaded, now, factor_set)
-        security = await self._security(ticker, now.date())
-        listing, scale = listing_currency(ticker, security)
-        history = await self._history(ticker, now.date())
+        fund_findings: tuple[Any, ...] = ()
+        if ticker.startswith("MF:"):
+            history, security, fund_findings = await self._fund_history(ticker[3:], now)
+            listing, scale = "INR", 1.0
+        else:
+            security = await self._security(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
+            history = await self._history(ticker, now.date())
         ctx = CurrencyContext(ccy, self.deps.currency)
         local = history  # the audit reads the prices as the exchange lists them
         if cold and ccy == "EUR":
@@ -359,6 +391,37 @@ class ReportService:
             inputs = await self._with_energy(inputs, ctx)
 
             def build() -> FactorReport:
+                rep_currency = (
+                    None
+                    if ccy == "USD" and ctx.fx_source is None and not ctx.notes
+                    else ctx.info(_analysis_window(history, first, last))
+                )
+                if ticker.startswith("MF:"):
+                    from factordesk.pipeline import assemble_subject_report
+
+                    nav_frame = pd.DataFrame(
+                        {"nav": history.frame["adj_close"]}, index=history.frame.index
+                    )
+                    subj = subject_from_fund(
+                        nav_frame,
+                        label=security.name if security and security.name else ticker,
+                        source=history.source,
+                        currency=ccy,
+                        findings=fund_findings,
+                    )
+                    return assemble_subject_report(
+                        subj,
+                        frame,
+                        model,
+                        now=now,
+                        factors_downloaded_at=_downloaded_at(loaded, base, factor_set),
+                        start=first,
+                        end=last,
+                        section_inputs=inputs,
+                        reference_currency=ccy,
+                        currency=rep_currency,
+                        factor_set=factor_set,
+                    )
                 return assemble_report(
                     ticker,
                     history,
@@ -371,9 +434,7 @@ class ReportService:
                     security=security,
                     model=model,
                     reference_currency=ccy,
-                    currency=None
-                    if ccy == "USD"
-                    else ctx.info(_analysis_window(history, first, last)),
+                    currency=rep_currency,
                     audit_history=local,
                     factor_set=factor_set,
                 )
@@ -422,6 +483,7 @@ class ReportService:
             _range_text(preset, start, end),
         )
         now = self._now()
+        validate_model_for_set(model, factor_set)
         loaded = await self._factors_shown()
         key: PortfolioKey = (
             plan.digest,
@@ -507,9 +569,13 @@ class ReportService:
         now = self._now()
         loaded = await self._factors()
         base = await self._set_frame(loaded, now, factor_set)
-        security = await self._security(ticker, now.date())
-        listing, scale = listing_currency(ticker, security)
-        history = await self._history(ticker, now.date())
+        if ticker.startswith("MF:"):
+            history, _, _ = await self._fund_history(ticker[3:], now)
+            listing, scale = "INR", 1.0
+        else:
+            security = await self._security(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
+            history = await self._history(ticker, now.date())
         key: RangesKey = (ticker, loaded.vintage, now.date(), factor_set, ccy)
 
         async def make() -> RangeOptions:
@@ -593,7 +659,8 @@ class ReportService:
         that frame converted once per vintage and day (``CurrencyContext.factors``).
         """
         frame = await self._usd_model_frame(loaded, now, model, factor_set)
-        if ctx is None or ctx.ref == "USD":
+        src_ccy = str(frame.attrs.get("currency", "USD")).upper()
+        if ctx is None or ctx.ref == src_ccy:
             return frame
         key: tuple[Vintage, date, ReferenceCurrency, bool, FactorSet] = (
             loaded.vintage,
@@ -617,14 +684,14 @@ class ReportService:
         model: FactorModel,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
     ) -> pd.DataFrame:
-        """The USD frame: the FF6 frame, or the FF5 one when FF5 cannot have it.
+        """The native-currency frame of ``factor_set`` (FF6/FF5 for US, or the set's loader).
 
         FF6 needs ``AppDeps.load_ff6``; without it the request is refused, and a loader error is
         raised as is. FF5 uses the FF6 frame for the alpha strip when it loads, else the FF5 frame.
-        The Europe set has no FF5-only fallback: its frame is the Europe FF6 frame or an error.
+        Non-US sets use ``AppDeps.load_set_frame[factor_set]``.
         """
         if factor_set != "us":
-            return await self._europe_frame(loaded, now)
+            return await self._non_us_frame(loaded, now, factor_set)
         loader = self.deps.load_ff6
         if loader is None:
             if model == "ff6":
@@ -646,32 +713,32 @@ class ReportService:
             logger.warning("Momentum factor unavailable; FF5 report without the alpha strip")
             return loaded.frame
 
-    async def _europe_frame(self, loaded: LoadedFactors, now: datetime) -> pd.DataFrame:
-        """The daily Developed Europe FF6 frame (USD), once per vintage and day.
-
-        Refused when ``AppDeps.load_europe_ff6`` is not wired; a loader error is raised as is.
-        """
-        loader = self.deps.load_europe_ff6
+    async def _non_us_frame(
+        self, loaded: LoadedFactors, now: datetime, factor_set: FactorSet
+    ) -> pd.DataFrame:
+        """The daily frame of a non-US factor set (Europe or India), once per vintage and day."""
+        loaders = self.deps.load_set_frame or {}
+        loader = loaders.get(factor_set)
         if loader is None:
+            spec = factor_set_spec(factor_set)
             raise ApiException(
                 "network",
-                "The Europe factor set is not available on this server.",
+                f"The {spec.long_label} factor set is not available on this server.",
                 "Use the US factor set.",
             )
 
         async def make() -> pd.DataFrame:
             return await self.runtime.run(loader, now)
 
-        return await self.ff6.get((loaded.vintage, now.date(), "europe"), make)
+        return await self.ff6.get((loaded.vintage, now.date(), factor_set), make)
 
     async def _set_frame(
         self, loaded: LoadedFactors, now: datetime, factor_set: FactorSet
     ) -> pd.DataFrame:
-        """The daily USD frame whose dates set the ranges and the coverage of a request: the
-        cached US five-factor frame, or the Europe FF6 frame."""
+        """The daily frame whose dates set the ranges and coverage of a request."""
         if factor_set == "us":
             return loaded.frame
-        return await self._europe_frame(loaded, now)
+        return await self._non_us_frame(loaded, now, factor_set)
 
     async def _section_inputs(self, vintage: Vintage, now: datetime) -> SectionInputs | None:
         """The extra data of the optional sections, once per vintage and day (None: not wired)."""
@@ -805,7 +872,7 @@ class ReportService:
         analysis sample built on the frame the US set would give for this request (converted to
         the reference currency exactly as the US report converts it). The US set is returned as
         it is."""
-        if factor_set == "us":
+        if not factor_set_spec(factor_set).us_sections:
             return inputs
         import dataclasses
 
@@ -845,6 +912,36 @@ class ReportService:
         energy = await self.runtime.run(loader)
         return dataclasses.replace(inputs or SectionInputs(), energy=energy)
 
+    async def _fund_history(
+        self, scheme_code: str, now: datetime
+    ) -> tuple[PriceHistory, Security, tuple[Any, ...]]:
+        loader = self.deps.load_fund
+        if loader is None:
+            raise ApiException(
+                "network",
+                "AMFI mutual-fund data is not available on this server.",
+                "Use a stock or ETF ticker.",
+            )
+        fund = await self.runtime.run(loader, scheme_code, now)
+        nav = fund.frame["nav"].astype("float64")
+        frame = pd.DataFrame(
+            {"close": nav, "adj_close": nav, "dividends": 0.0, "splits": 0.0},
+            index=fund.frame.index,
+        )
+        history = PriceHistory(
+            ticker=f"MF:{fund.scheme.scheme_code}",
+            frame=frame,
+            fetched_at=fund.fetched_at,
+            source=fund.source,
+        )
+        sec = Security(
+            name=fund.scheme.display_label,
+            currency="INR",
+            exchange="AMFI",
+            quote_type="MUTUALFUND",
+        )
+        return history, sec, fund.findings
+
     async def _history(self, ticker: str, today: date) -> PriceHistory:
         async def make() -> PriceHistory:
             asked = self._now()
@@ -865,12 +962,13 @@ class ReportService:
 def _downloaded_at(
     loaded: LoadedFactors, frame: pd.DataFrame, factor_set: FactorSet
 ) -> datetime | None:
-    """When the factor files of the set were downloaded: the US vintage's time, or for Europe
-    the time its five-factor file carries (``frame.attrs["ff5"]``, set by ``join_momentum``)."""
+    """When the factor files of the set were downloaded."""
     if factor_set == "us":
         return loaded.vintage.downloaded_at
-    ff5 = cast("dict[str, object]", frame.attrs.get("ff5") or {})
-    raw = ff5.get("downloaded_at")
+    raw = frame.attrs.get("downloaded_at")
+    if not isinstance(raw, str):
+        ff5 = cast("dict[str, object]", frame.attrs.get("ff5") or {})
+        raw = ff5.get("downloaded_at")
     if not isinstance(raw, str):
         return None
     try:
@@ -901,7 +999,7 @@ def _note_left_out(
     after the last exchange rate) and, apart from them, dates inside the series with no rate."""
     if not dropped:
         return
-    unit = {"EUR": "euro", "USD": "US dollar"}.get(ctx.ref, ctx.ref)
+    unit = {"EUR": "euro", "USD": "US dollar", "INR": "Indian rupee"}.get(ctx.ref, ctx.ref)
     kept = converted.frame.index
     if len(kept) == 0:
         ctx.note(f"{label}: no date has an exchange rate.")

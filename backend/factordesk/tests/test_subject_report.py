@@ -342,7 +342,7 @@ def test_subject_block_of_a_monthly_report_round_trips() -> None:
         "gross_net": "net",
         "currency": "USD",
     }
-    assert report.schema_version == "4"
+    assert report.schema_version == "5"
     text = report.model_dump_json()
     assert '"subject":{"kind":"upload"' in text
     assert FactorReport.model_validate_json(text) == report

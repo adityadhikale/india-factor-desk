@@ -342,7 +342,9 @@ def _slot(name: str, order: Sequence[str]) -> int:
 
 MODEL_HEADERS: dict[str | None, str] = {
     None: "Fama&#8211;French five-factor profile",
+    "ff3": "Fama&#8211;French three-factor profile",
     "ff6": "Fama&#8211;French six-factor profile (five factors plus momentum)",
+    "carhart": "Carhart four-factor profile (three factors plus momentum)",
 }
 """Header text by ``FactorReport.model`` (``None`` is FF5)."""
 
@@ -550,7 +552,7 @@ def _notice(report: FactorReport, items: list[tuple[str, str]]) -> str:
 
 
 _EXCHANGE_NAMES = {"NYSEArca": "NYSE Arca"}
-_CURRENCY_NAMES = {"USD": "US dollars"}
+_CURRENCY_NAMES = {"USD": "US dollars", "EUR": "euros", "INR": "Indian rupees"}
 
 
 def _security_text(name: str | None, exchange: str | None, currency: str | None) -> str:

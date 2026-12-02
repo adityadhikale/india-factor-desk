@@ -41,6 +41,7 @@ from dataclasses import dataclass
 
 from factordesk.analytics.sample import Frequency
 from factordesk.analytics.subject import FREQUENCIES, SUBJECT_KINDS, SubjectKind
+from factordesk.data.french import FACTOR_SETS, FactorSet
 from factordesk.section_hooks import alpha_strip as alpha_strip_hook
 from factordesk.section_hooks import energy as energy_hook
 from factordesk.section_hooks import fragility as fragility_hook
@@ -78,19 +79,33 @@ class HookSpec:
     sources: frozenset[SubjectKind]
     frequencies: frozenset[Frequency]
     models: frozenset[FactorModel]
+    sets: frozenset[FactorSet] = frozenset(FACTOR_SETS)
 
-    def applies(self, kind: SubjectKind, frequency: Frequency, model: FactorModel) -> bool:
-        """True when the hook supports this subject kind, frequency and model."""
-        return kind in self.sources and frequency in self.frequencies and model in self.models
+    def applies(
+        self,
+        kind: SubjectKind,
+        frequency: Frequency,
+        model: FactorModel,
+        factor_set: FactorSet = "us",
+    ) -> bool:
+        """True when the hook supports this subject kind, frequency, model and factor set."""
+        return (
+            kind in self.sources
+            and frequency in self.frequencies
+            and model in self.models
+            and factor_set in self.sets
+        )
 
 
 ALL_SOURCES: frozenset[SubjectKind] = frozenset(SUBJECT_KINDS)
 ALL_FREQUENCIES: frozenset[Frequency] = frozenset(FREQUENCIES)
 DAILY: frozenset[Frequency] = frozenset({"daily"})
-NOT_PORTFOLIO: frozenset[SubjectKind] = frozenset({"ticker", "upload"})
+NOT_PORTFOLIO: frozenset[SubjectKind] = frozenset({"ticker", "upload", "fund"})
 PORTFOLIO: frozenset[SubjectKind] = frozenset({"portfolio"})
 ALL_MODELS: frozenset[FactorModel] = frozenset(FACTOR_MODELS)
-FF5_ONLY: frozenset[FactorModel] = frozenset({"ff5"})
+BASE_MODELS: frozenset[FactorModel] = frozenset({"ff3", "ff5"})
+ALL_SETS: frozenset[FactorSet] = frozenset(FACTOR_SETS)
+US_CAPABLE_SETS: frozenset[FactorSet] = frozenset({"us", "europe"})
 
 HOOKS: tuple[HookSpec, ...] = (
     HookSpec(
@@ -101,21 +116,22 @@ HOOKS: tuple[HookSpec, ...] = (
         ALL_MODELS,
     ),
     HookSpec(
-        "lead_lag", lambda ctx: lead_lag_hook.build_lead_lag(ctx), ALL_SOURCES, DAILY, FF5_ONLY
+        "lead_lag", lambda ctx: lead_lag_hook.build_lead_lag(ctx), ALL_SOURCES, DAILY, BASE_MODELS
     ),
     HookSpec(
         "shrunk_betas",
         lambda ctx: shrunk_hook.build_shrunk_betas(ctx),
         NOT_PORTFOLIO,
         DAILY,
-        FF5_ONLY,
+        BASE_MODELS,
+        US_CAPABLE_SETS,
     ),
     HookSpec(
         "fragility",
         lambda ctx: fragility_hook.build_fragility(ctx),
         ALL_SOURCES,
         DAILY,
-        FF5_ONLY,
+        BASE_MODELS,
     ),
     HookSpec(
         "world_beta",
@@ -123,20 +139,21 @@ HOOKS: tuple[HookSpec, ...] = (
         ALL_SOURCES,
         DAILY,
         ALL_MODELS,
+        US_CAPABLE_SETS,
     ),
     HookSpec(
         "residual",
         lambda ctx: residual_alpha_hook.build_residual_analysis(ctx),
         ALL_SOURCES,
         DAILY,
-        FF5_ONLY,
+        BASE_MODELS,
     ),
     HookSpec(
         "kalman_betas",
         lambda ctx: kalman_hook.build_kalman_betas(ctx),
         ALL_SOURCES,
         DAILY,
-        FF5_ONLY,
+        BASE_MODELS,
     ),
     HookSpec(
         "tail_risk",
@@ -172,6 +189,7 @@ HOOKS: tuple[HookSpec, ...] = (
         ALL_SOURCES,
         ALL_FREQUENCIES,
         ALL_MODELS,
+        US_CAPABLE_SETS,
     ),
     HookSpec(
         "energy",
@@ -179,6 +197,7 @@ HOOKS: tuple[HookSpec, ...] = (
         ALL_SOURCES,
         ALL_FREQUENCIES,
         ALL_MODELS,
+        US_CAPABLE_SETS,
     ),
 )
 """Every optional section, in the order the hooks run (the order of the contract's pipeline)."""
@@ -195,7 +214,7 @@ def run_hooks(ctx: SectionContext, hooks: tuple[HookSpec, ...] = HOOKS) -> dict[
     slow: list[tuple[str, float]] = []
     started = time.perf_counter()
     for spec in hooks:
-        if not spec.applies(kind, frequency, ctx.model):
+        if not spec.applies(kind, frequency, ctx.model, getattr(ctx, "factor_set", "us")):
             out[spec.field] = None
             continue
         began = time.perf_counter()

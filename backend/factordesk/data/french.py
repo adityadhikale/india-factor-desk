@@ -69,9 +69,10 @@ from factordesk.data.factors import (
 logger = logging.getLogger(__name__)
 
 Frequency = Literal["daily", "monthly"]
-FactorSet = Literal["us", "europe"]
-"""Which regional Fama-French factor set a report is built on."""
-FACTOR_SETS: tuple[FactorSet, ...] = ("us", "europe")
+FactorSet = Literal["us", "europe", "india"]
+"""Which regional factor set a report is built on."""
+FACTOR_SETS: tuple[FactorSet, ...] = ("us", "europe", "india")
+_FRENCH_SETS: tuple[FactorSet, ...] = ("us", "europe")
 DEFAULT_FACTOR_SET: FactorSet = "us"
 
 BASE_URL = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/"
@@ -551,6 +552,13 @@ def check_factor_set(factor_set: str) -> FactorSet:
     return factor_set
 
 
+def _check_french_set(factor_set: str) -> FactorSet:
+    checked = check_factor_set(factor_set)
+    if checked not in _FRENCH_SETS:
+        raise ValueError(f"{factor_set!r} is not a Ken French dataset; use data.iima")
+    return checked
+
+
 def load_ff5_monthly(
     refresh: bool = False,
     data_dir: Path | None = None,
@@ -559,7 +567,7 @@ def load_ff5_monthly(
     factor_set: FactorSet = DEFAULT_FACTOR_SET,
 ) -> pd.DataFrame:
     """Five factors and RF of ``factor_set``, monthly (decimals, stamped at calendar month-ends)."""
-    key = _FIVE_KEY[(check_factor_set(factor_set), "monthly")]
+    key = _FIVE_KEY[(_check_french_set(factor_set), "monthly")]
     return load_french(key, refresh=refresh, data_dir=data_dir, now=now, fetch=fetch)
 
 
@@ -724,7 +732,7 @@ def load_ff6(
     where the momentum file has no value (so the FF6 window ends at the earlier last date of the
     two files); both vintages are in ``attrs`` (see ``join_momentum``).
     """
-    check_factor_set(factor_set)
+    _check_french_set(factor_set)
     if frequency not in ("daily", "monthly"):
         raise ValueError(f"unknown frequency {frequency!r}; use 'daily' or 'monthly'")
     if factor_set == "us" and frequency == "daily":

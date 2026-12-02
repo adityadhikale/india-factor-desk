@@ -94,13 +94,8 @@ def unique_dates(history: PriceHistory) -> PriceHistory:
     return collapse(history)
 
 
-def coverage(history: PriceHistory, factor_frame: pd.DataFrame) -> Coverage:
-    """First return date, last price date and last factor date of the inputs.
-
-    A history with fewer than two prices has no return at all and is refused like any other
-    history that is too short.
-    """
-    index = unique_dates(history).frame.index
+def coverage_of_dates(index: pd.Index, factor_frame: pd.DataFrame) -> Coverage:
+    """First return date, last observation date and last factor date of a calendar index."""
     if len(index) < 2:
         raise InsufficientHistoryError(0, MIN_OBS)
     if len(factor_frame.index) == 0:
@@ -110,6 +105,15 @@ def coverage(history: PriceHistory, factor_frame: pd.DataFrame) -> Coverage:
         last_price_date=_day(index[-1]),
         factors_last_date=_day(factor_frame.index[-1]),
     )
+
+
+def coverage(history: PriceHistory, factor_frame: pd.DataFrame) -> Coverage:
+    """First return date, last price date and last factor date of the inputs.
+
+    A history with fewer than two prices has no return at all and is refused like any other
+    history that is too short.
+    """
+    return coverage_of_dates(unique_dates(history).frame.index, factor_frame)
 
 
 def check_request(preset: RangePreset | None, start: date | None, end: date | None) -> None:

@@ -20,6 +20,7 @@ from factordesk.analytics.rolling import RollingBetas
 from factordesk.analytics.sample import AnalysisSample
 from factordesk.analytics.subject import ReturnSubject
 from factordesk.data.audit import AuditReport
+from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.data.prices import PriceHistory
 from factordesk.report.schema import (
     AverageBetaPanel,
@@ -37,7 +38,7 @@ from factordesk.report.schema import (
     SampleInfo,
 )
 
-FACTOR_MODELS: tuple[FactorModel, ...] = ("ff5", "ff6")
+FACTOR_MODELS: tuple[FactorModel, ...] = ("ff3", "ff5", "ff6", "carhart")
 
 
 @dataclass(frozen=True)
@@ -280,6 +281,7 @@ class SectionContext:
     subject: ReturnSubject
     """What the report is about: kind, frequency, returns, calendar, levels."""
     model: FactorModel = "ff5"
+    factor_set: FactorSet = DEFAULT_FACTOR_SET
     us_context: SectionContext | None = None
     """A copy of this context on the US factor sample (``SectionInputs.us_factors``), read by
     the hooks of ``US_FACTOR_FIELDS``; ``None`` when the report is on the US set."""

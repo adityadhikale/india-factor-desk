@@ -29,7 +29,11 @@ export function securityOf(report: ReportPanelProps["report"]): SecurityLike {
   return value ?? {};
 }
 
-const CURRENCY_WORDS: Record<string, string> = { USD: "US dollars" };
+const CURRENCY_WORDS: Record<string, string> = {
+  USD: "US dollars",
+  EUR: "euros",
+  INR: "Indian rupees",
+};
 const TYPE_BADGE: Record<string, string> = { ETF: "ETF", EQUITY: "Equity" };
 
 /** "Listed on NYSE Arca, priced in US dollars"; a missing part is left out, and both missing give null. */

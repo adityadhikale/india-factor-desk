@@ -27,7 +27,7 @@ export const DEFAULT_COST_BPS = 10;
 /** The byte order mark that Excel writes and expects at the start of a UTF-8 file. */
 export const BOM = String.fromCharCode(0xfeff);
 const MAX_NAME = 80;
-const TICKER_RE = /^[A-Za-z0-9.^=-]{1,12}$/;
+const TICKER_RE = /^[A-Za-z0-9.^=&-]{1,20}$/;
 const NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 /** Decimal places of a percent weight in the file. */
 const PCT_DECIMALS = 10;

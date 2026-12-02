@@ -122,14 +122,14 @@ def test_tp26_the_section_is_registered_in_panel_order_and_is_optional() -> None
     assert info.default is None and not info.is_required()
     assert PERFORMANCE_SECTION.report_field == "performance"
     assert PERFORMANCE_SECTION.statistic_models == () and not PERFORMANCE_SECTION.label_text
-    assert SUPPORTED_SCHEMA_VERSIONS == ("3", "4")
+    assert SUPPORTED_SCHEMA_VERSIONS == ("3", "4", "5")
 
 
 def test_tp27_older_files_load_without_the_field() -> None:
     payload = json.loads(MOCK.read_text(encoding="utf-8"))
     del payload["performance"]
     old = FactorReport.model_validate_json(json.dumps(payload))
-    assert old.performance is None and old.schema_version == "4"
+    assert old.performance is None and old.schema_version == "5"
 
 
 def test_tp28_parts_are_present_exactly_when_ok() -> None:

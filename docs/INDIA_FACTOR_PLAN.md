@@ -193,6 +193,14 @@ the set"), and `HookSpec` factor-set dimension.
   (`M&M.NS`), keep the leading-dot refusal; add tests for `BAJAJFINSV.NS`, `M&M.NS`, `500325.BO`.
 - `render_html.py:553` `_CURRENCY_NAMES` and frontend wording: "Indian rupees".
 
+**Phase 3 done (2026-12-02).** What landed:
+- `data/fx.py`: added `"INR": ("DEXINUS", "units_per_usd")` to `FRED_QUOTES` (and ECB `EXR.D.INR.EUR.SP00.A` via generic path).
+- `api/currency_ctx.py`: added `usd_rate` / `inr_rate` cash sources on `CurrencySources`, dispatched `CurrencyContext.cash()` per currency (EUR -> ECB €STR, INR -> IIMA RF, USD -> French RF), and generalized `CurrencyContext.factors()` to convert from `frame.attrs["currency"]` (same currency returns untouched).
+- `report/schema.py`: `ReferenceCurrency = Literal["USD", "EUR", "INR"]`; OpenAPI and TS types regenerated.
+- `data/prices.py`, `api/portfolio_models.py`, and frontend (`csv.ts`, `tree.ts`, `url.ts`): expanded ticker regex to `^[A-Za-z0-9.^=&-]{1,20}$`; `check_currency` accepts optional `reference_currency`.
+- `report/render_html.py`, `api/service.py`, `frontend/src/components/report/Header.tsx`: added INR/EUR wording (`"Indian rupees"`, `"euros"`).
+- `tests/test_inr_currency.py` (+ `test_prices.py`, `test_security.py`): offline + live INR FX tests, cash/context tests, Indian ticker & suffix tests.
+
 ## Phase 4: Wire "india" through pipeline, API and CLI
 - `api/deps.py`: replace `load_europe_ff6` with `load_set_frame: Mapping[FactorSet, loader]`
   (`us`, `europe`, `india`); `default_deps` wires `iima.load_india`.
@@ -217,6 +225,14 @@ the set"), and `HookSpec` factor-set dimension.
   loader failure, INR default, USD view converts, cache separation, uploads, portfolios, streams).
   Extend `tests/fixtures/dgp.py` with a 4-factor DGP so the Carhart betas are oracle-tested.
 
+**Phase 4 done (2026-12-02).** What landed:
+- `data/french.py`: `FactorSet = Literal["us", "europe", "india"]`, `FACTOR_SETS = ("us", "europe", "india")` (Ken French loaders still guard `_FRENCH_SETS`).
+- `report/schema.py` & `report/sections/alpha_strip.py`: `FactorModel = Literal["ff3", "ff5", "ff6", "carhart"]`, `SCHEMA_VERSION = "5"`, `SUPPORTED_SCHEMA_VERSIONS = ("3", "4", "5")`, `FactorReport.model` (`ff6`/`carhart`) & `FactorReport.factor_set` (`europe`/`india`), `MODEL_NOTES["ff3"|"carhart"]`, `render_html.py` `MODEL_HEADERS["ff3"|"carhart"]`. OpenAPI and TS types regenerated.
+- `section_hooks/context.py` & `registry.py`: `FACTOR_MODELS` includes `ff3`/`carhart`, `SectionContext.factor_set`, `BASE_MODELS = {"ff3", "ff5"}` replacing `FF5_ONLY`, and `HookSpec.sets` (`US_CAPABLE_SETS` hides `shrunk_betas`, `world_beta`, `macro`, `energy` for India v1).
+- `api/deps.py`, `runtime.py`, `service.py`, `routes_*.py`: `load_set_frame` mapping (`europe`, `india` -> `iima.load_india`), `set_status`/`refresh_set` on `/api/factors/{status,refresh}?factor_set=`, per-set model validation (400 for `ff5`/`ff6` on `india`), default `ccy`/`model` per set, `ctx.ref == src_ccy` check in `_model_frame`, and monthly India support on `/api/report/upload`.
+- `pipeline.py` & `cli.py`: `FactorSetSpec`-driven notes/URLs/`_with_us_context`, `_model_frame` for `ff3`/`carhart`, `build_report` parameters, CLI `--factor-set`/`--model`/`--ccy`/`--frequency` and `factors {status,refresh} --set`.
+- `tests/test_api_factor_set_india.py` (7 offline tests covering Carhart DGP beta recovery, alpha strip, hidden US sections, `ff3` Kalman/residual, 400 on bad model, 503 on loader failure, INR default / USD conversion, stream, CLI).
+
 ## Phase 5: AMFI mutual funds
 - New `backend/factordesk/data/amfi.py` (injected fetcher/clock/dir, cache under `<data_dir>/amfi/`):
   - Scheme master from AMFI `https://www.amfiindia.com/spages/NAVAll.txt` (code, ISIN, name, AMC,
@@ -233,6 +249,21 @@ the set"), and `HookSpec` factor-set dimension.
   identifier `MF:<scheme_code>` so the ticker endpoints serve funds without new report routes.
 - Tests: fixture NAV text in the real layout (invented values), IDCW refusal, incremental append,
   search ranking, a fund report end-to-end on the fake India frame.
+
+**Phase 5 done (2026-12-02).** What landed:
+- `data/amfi.py`: `AmfiScheme`, `AmfiFundHistory`, `parse_nav_all` (8-column & 6-column `NAVAll.txt`),
+  `parse_mfapi_nav_json`, `parse_portal_nav_history`, `load_scheme_master` (daily cache under
+  `<data_dir>/amfi/schemes.json`), `search_schemes` (code/name ranking, growth-only), `load_fund_nav`
+  (refuses IDCW/dividend plans with `AmfiPlanError`, caches per-scheme parquet+json with incremental
+  append, audits duplicate dates & non-positive NAVs via `AuditFinding`).
+- `analytics/subject.py`: `SubjectKind` adds `"fund"`, `subject_from_fund` builds daily INR return
+  subjects on the fund's own calendar; `report/schema.py` adds `"fund"`, `AmfiFundItem`,
+  `AmfiFundSearch`; `section_hooks/registry.py` includes `"fund"` in `NOT_PORTFOLIO`.
+- `api/`: `GET /api/funds?q=`, `MF:<scheme_code>` in `check_ticker` (`errors.py`), `load_schemes` /
+  `load_fund` in `deps.py`, and `MF:<scheme_code>` handling in `service.py` (supports `/report/`,
+  `/ranges`, `/html`, `/stream`); `AmfiError` mapped in `to_api_exception` / `_DOMAIN_EXCEPTIONS`.
+- `tests/fixtures/amfi_excerpt.py` & `tests/test_amfi.py` (6 offline tests + 1 `@pytest.mark.live`
+  test verified against live AMFI `NAVAll.txt` and `api.mfapi.in`).
 
 ## Phase 6: Frontend
 - `src/state/factorSet.ts`: add `india` (label "India"); `src/state/currency.ts`: add `INR`; selecting
