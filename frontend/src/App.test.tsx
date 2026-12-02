@@ -49,7 +49,7 @@ beforeEach(() => {
 describe("landing", () => {
   it("shows the strip with focus in the search field, the factor-data line and one sentence", async () => {
     renderAt("/");
-    expect(screen.getByText("Type a ticker and press Factor it, for example SPY.")).toBeTruthy();
+    expect(screen.getByText("Type a ticker and press Factor it, for example RELIANCE.NS, MF:120505, or SPY.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Ticker" }));
     expect(await screen.findByText("Factor data ends 30 Sep 2026, so later dates cannot be chosen.")).toBeTruthy();
     expect(reportCalls()).toEqual([]);

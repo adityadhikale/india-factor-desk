@@ -14,8 +14,8 @@
   border-right: 1px solid var(--rail-line);
 }
 .side-scroll {
-  flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 16px 20px;
-  display: flex; flex-direction: column; gap: 18px; scrollbar-color: var(--rail-line) transparent;
+  flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 20px 18px 20px;
+  display: flex; flex-direction: column; gap: 16px; scrollbar-color: var(--rail-line) transparent;
 }
 .canvas { margin-left: var(--side-w); min-width: 0; outline: none; }
 
