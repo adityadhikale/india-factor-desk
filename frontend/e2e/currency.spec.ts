@@ -48,7 +48,7 @@ async function euroBackend(page: Page): Promise<string[]> {
 test("switch to EUR: the request, the header pill, the credits, the remembered choice and the hedge badge", async ({ page }) => {
   const asked = await euroBackend(page);
 
-  await page.goto("/?t=SYN&range=3Y");
+  await page.goto("/?t=SYN&range=3Y&fs=us");
   await expect(page.locator(".abar")).toBeVisible({ timeout: FIRST_REPORT_MS });
   await expect(page.locator(".ccy-pill")).toHaveCount(0);
   const currency = page.getByRole("radiogroup", { name: "Currency" });
@@ -64,16 +64,16 @@ test("switch to EUR: the request, the header pill, the credits, the remembered c
   await expect(page.locator("footer.colophon")).toContainText("Euro short-term rate and EONIA: European Central Bank, ECB Data Portal.");
 
   // The choice is remembered: a URL without ccy opens in EUR, and ccy=USD in the URL wins over it.
-  await page.goto("/?t=SYN&range=3Y");
+  await page.goto("/?t=SYN&range=3Y&fs=us");
   await expect(page.getByRole("radiogroup", { name: "Currency" }).getByRole("radio", { name: "EUR" })).toBeChecked();
   await expect(page.locator(".ccy-pill")).toHaveText("Figures in EUR", { timeout: FIRST_REPORT_MS });
-  await page.goto("/?t=SYN&range=3Y&ccy=USD");
+  await page.goto("/?t=SYN&range=3Y&ccy=USD&fs=us");
   await expect(page.getByRole("radiogroup", { name: "Currency" }).getByRole("radio", { name: "USD" })).toBeChecked();
   await expect(page.locator(".abar")).toBeVisible({ timeout: FIRST_REPORT_MS });
   await expect(page.locator(".ccy-pill")).toHaveCount(0);
 
   // The composer shows the hedge badge on a bond line in the euro view only.
-  await page.goto("/?m=portfolio&ccy=EUR");
+  await page.goto("/?m=portfolio&ccy=EUR&fs=us");
   await page.getByLabel("Name", { exact: true }).fill("Euro 60/40");
   await page.getByRole("radio", { name: /^60\/40/ }).check();
   await page.getByRole("button", { name: "Create portfolio" }).click();
