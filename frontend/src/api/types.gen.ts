@@ -737,7 +737,7 @@ export interface components {
              * @default us
              * @enum {string}
              */
-            factor_set: "us" | "europe" | "india";
+            factor_set: "us" | "europe" | "india" | "india_nowcast";
         };
         /** Body_upload_report_api_report_upload_post */
         Body_upload_report_api_report_upload_post: {
@@ -777,7 +777,7 @@ export interface components {
              * @default us
              * @enum {string}
              */
-            factor_set: "us" | "europe" | "india";
+            factor_set: "us" | "europe" | "india" | "india_nowcast";
         };
         /**
          * CorrPair
@@ -1289,9 +1289,11 @@ export interface components {
             model?: ("ff6" | "carhart") | null;
             /**
              * Factor Set
-             * @description Regional factor set of the regression when it is not the US one: europe = Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR). Absent (not null) for a report on the US factors.
+             * @description Regional factor set of the regression when it is not the US one: europe = Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR), india_nowcast = the IIMA factors extended past their last date by the CREST nowcast. Absent (not null) for a report on the US factors.
              */
-            factor_set?: ("europe" | "india") | null;
+            factor_set?: ("europe" | "india" | "india_nowcast") | null;
+            /** @description Where the published library ends and the nowcast begins, with each factor's holdout check. Absent (not null) unless factor_set is india_nowcast. */
+            nowcast?: components["schemas"]["NowcastInfo"] | null;
             /** @description Reference currency of the report when it is not US dollars, or a USD portfolio's CHF cash rate source (SARON); absent (not null) for any other USD report. */
             currency?: components["schemas"]["CurrencyInfo"] | null;
             /**
@@ -2171,6 +2173,105 @@ export interface components {
             windows: components["schemas"]["AlphaWindow"][];
         };
         /**
+         * NowcastFactorCheck
+         * @description How well one factor's nowcast tracks the published library on held-out dates.
+         */
+        NowcastFactorCheck: {
+            /**
+             * Factor
+             * @description Factor column (Mkt-RF, SMB, HML, RF, Mom).
+             */
+            factor: string;
+            /**
+             * Status
+             * @description pass: daily holdout correlation at or above pass_correlation; low_confidence: below it; insufficient_data: too few rows to score (null values); not_nowcast: the factor is not extended (momentum).
+             * @enum {string}
+             */
+            status: "pass" | "low_confidence" | "insufficient_data" | "not_nowcast";
+            /**
+             * Reason
+             * @description Why the status is not pass; None when it is.
+             */
+            reason: string | null;
+            /**
+             * Daily Corr
+             * @description Correlation of predicted and published daily values on the holdout.
+             */
+            daily_corr: number | null;
+            /**
+             * Monthly Corr
+             * @description Correlation of the compounded calendar months of the holdout.
+             */
+            monthly_corr: number | null;
+            /**
+             * N Train
+             * @description Library rows the holdout calibration was fitted on.
+             */
+            n_train: number;
+            /**
+             * N Test
+             * @description Held-out library rows scored.
+             */
+            n_test: number;
+            /** Test Start */
+            test_start: string | null;
+            /** Test End */
+            test_end: string | null;
+        };
+        /**
+         * NowcastInfo
+         * @description Where the published factor library ends and the CREST nowcast takes over.
+         */
+        NowcastInfo: {
+            /**
+             * Library Last Date
+             * Format: date
+             * @description Last date of the published library (IIMA). Models with momentum (Carhart, the alpha strip) end here.
+             */
+            library_last_date: string;
+            /**
+             * Nowcast First Date
+             * @description First nowcast date; None when none.
+             */
+            nowcast_first_date: string | null;
+            /**
+             * Nowcast Last Date
+             * @description Last nowcast date; None when none.
+             */
+            nowcast_last_date: string | null;
+            /**
+             * Rows In Sample
+             * @description Rows of this report's sample dated after library_last_date.
+             */
+            rows_in_sample: number;
+            /**
+             * Pass Correlation
+             * @description Holdout correlation a factor needs to pass.
+             */
+            pass_correlation: number;
+            /**
+             * Universe
+             * @description Stock universe of the bottom-up size sort.
+             */
+            universe: string;
+            /**
+             * Universe As Of
+             * Format: date
+             * @description Date the constituent list was downloaded.
+             */
+            universe_as_of: string;
+            /**
+             * Universe Size
+             * @description Constituents with a share count.
+             */
+            universe_size: number;
+            /**
+             * Checks
+             * @description One per factor column.
+             */
+            checks: components["schemas"]["NowcastFactorCheck"][];
+        };
+        /**
          * PerformanceDrawdown
          * @description Maximum drawdown and the deepest episodes.
          */
@@ -2453,7 +2554,7 @@ export interface components {
              * @default us
              * @enum {string}
              */
-            factor_set: "us" | "europe" | "india";
+            factor_set: "us" | "europe" | "india" | "india_nowcast";
             root: components["schemas"]["RootGroup"];
         };
         /**
@@ -4212,10 +4313,10 @@ export interface components {
             comparison_text: string | null;
             /** @description The same quick beta against the Europe proxy (IEUR, stand-in for MSCI Europe), with its own status and reason; null when it was not computed. The section status is that of the ACWI fields above, so a failed Europe block never changes it. */
             europe: components["schemas"]["ProxyBeta"] | null;
-            /** @description Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) for India reports; null when not computed. */
-            india: components["schemas"]["ProxyBeta"] | null;
-            /** @description Quick beta against the MSCI EM proxy (EEM) for India reports; null when not computed. */
-            em: components["schemas"]["ProxyBeta"] | null;
+            /** @description Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) for India reports; absent (not null) when not computed. */
+            india?: components["schemas"]["ProxyBeta"] | null;
+            /** @description Quick beta against the MSCI EM proxy (EEM) for India reports; absent (not null) when not computed. */
+            em?: components["schemas"]["ProxyBeta"] | null;
             /** Labels */
             labels: ("L-DESC" | "L-WORLD-PROXY" | "L-WORLD-ASYNC")[];
         };
@@ -4252,7 +4353,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Regional factor set: us, europe, or india. */
-                factor_set?: "us" | "europe" | "india";
+                factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
             path?: never;
@@ -4284,7 +4385,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Regional factor set: us, europe, or india. */
-                factor_set?: "us" | "europe" | "india";
+                factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
             path?: never;
@@ -4446,7 +4547,7 @@ export interface operations {
                 model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
                 ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe" | "india";
+                factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
             path: {
@@ -4712,7 +4813,7 @@ export interface operations {
             query?: {
                 ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe" | "india";
+                factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
             path: {
@@ -4799,7 +4900,7 @@ export interface operations {
                 model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
                 ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe" | "india";
+                factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
             path: {
@@ -4885,7 +4986,7 @@ export interface operations {
                 end?: string | null;
                 model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
                 /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
-                factor_set?: "us" | "europe" | "india";
+                factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
             path: {

@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import type { WorldBetaSection } from "../../../api/types";
 import { count, dateLong, num, signed } from "../../../format";
 import { useShowStats } from "../../../state/stats";
+import { isIndiaSet } from "../../../state/factorSet";
 import { position } from "../../charts/BarCell";
 import { niceDomain } from "../exposureModel";
 import type { NiceDomain } from "../exposureModel";
@@ -182,7 +183,7 @@ export function WorldBetaBody({ report }: ReportPanelProps) {
       days: count(em.n_days),
     });
   }
-  const marketLabel = report.factor_set === "india" ? "Indian market, one-factor, same days" : "US market, one-factor, same days";
+  const marketLabel = isIndiaSet(report.factor_set) ? "Indian market, one-factor, same days" : "US market, one-factor, same days";
   if (world && s.us_market !== null) {
     rows.push({ key: "us", label: marketLabel, tip: "Fama-French market factor, Mkt-RF, alone in the regression, so it can differ from the market beta of the full factor model in the summary", fit: s.us_market, days: count(s.sample.n) });
   }

@@ -313,6 +313,37 @@ the set"), and `HookSpec` factor-set dimension.
   overlap) before use. Primary payoff: a **nowcast** that extends factors past the IIMA release date.
   Registers as another `FactorSetSpec` (e.g. `india_crest`) with no other code changes, thanks to Phase 1.
 
+**Phase 8 done (2026-12-03): hybrid proxy nowcast, set `india_nowcast`.** Owner decisions: proxy-based
+nowcast (no fundamentals vendor), hybrid build, and **only CAPM and FF3 run on nowcast rows** (Carhart
+and the alpha strip stop at the IIMA last date).
+- Feasibility (out-of-sample, train to 2024-12, test 2025): pure index/ETF proxies passed 0.9 only for
+  Mkt-RF; HML ~0.6, WML ~0 (momentum ETFs start 2021-22 and are long-only). Bottom-up sorts on the
+  ~750-stock NSE Nifty Total Market list lift SMB to ~0.87 daily / ~0.93 monthly; WML reaches only
+  ~0.75, so momentum is **not nowcast**.
+- `analytics/nowcast.py` (pure): 2x3 value-weighted size/momentum sort (`sort_factors`, 12-2 signal,
+  median size break, 30/70, a stock leaves its portfolio on a missing return), rate accrual from a
+  monthly rate known only after its month ends (`daily_rate_accrual`), OLS calibration with intercept
+  (`fit_calibration`/`predict`), last-252-row holdout scoring (`holdout_check`, pass at daily corr 0.9),
+  `build_nowcast` (library rows then nowcast rows, `Mom` NaN after the library) and `monthly_extension`.
+- `data/india_nowcast.py`: NSE list (`nsearchives.nseindia.com/.../ind_niftytotalmarket_list.csv`),
+  Yahoo share counts (`fast_info`, refreshed every 30 days), Yahoo prices through `fetch_many`, FRED
+  `INDIR3TIB01STM` for RF, market `^CRSLDX` (Nifty 500), HML spreads (NV20BEES, PSUBNKBEES, CPSEETF and
+  ten NSE sector indices minus `^NSEI`). Cached under `<data_dir>/factors/india_nowcast/`, rebuilt at
+  most once per completed NSE session.
+- `factor_sets.py`: `FactorSetSpec.region` and `.nowcast`, `default_model` (FF3 for the nowcast);
+  `== "india"` call sites now read the region, so the nowcast set also gets the Nifty 50 world beta and
+  the India macro panel. Report: `FactorReport.nowcast` (`NowcastInfo`, per-factor holdout checks).
+  API/CLI/upload/frontend wired (`fs=india_nowcast`, header shows "IIMA to ..., nowcast to ...").
+- Live build (2026-12-03): IIMA to 2025-12-31, nowcast 2026-01-02 to 2026-12-01; holdout daily
+  correlation Mkt-RF 0.97 (pass), SMB 0.89 (low confidence; 0.93 monthly), HML 0.66 (low confidence),
+  RF 0.99 (pass).
+- Also fixed: Phase 7's wrap `model_serializer` on `WorldBetaSection` collapsed its OpenAPI schema to a
+  bare object (the committed `openapi.json` was stale); replaced by `exclude_if` on `india`/`em`.
+- Known limits: today's constituent list (survivorship in the calibration history), market cap =
+  adjusted close x today's shares, HML has no book-value source. FRED's CSV endpoint hangs for the
+  project's `httpx` client (curl with the same agent works), which also affects the Phase 7 macro
+  panel; the robust fix is FRED's keyed API (`api.stlouisfed.org`, key in `.env`).
+
 ## Phase 9: Docs, packaging, CI
 - README: India coverage, IIMA citation, data lag, INR, AMFI usage, licence caveat.
   `THIRD_PARTY_NOTICES.md`: IIMA and AMFI data terms. `CITATION.cff` untouched.

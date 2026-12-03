@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
@@ -99,6 +99,9 @@ class AppDeps:
     """Optional status lookup for non-US factor sets."""
     refresh_set: Callable[[FactorSet, datetime], None] | None = None
     """Optional forced refresh for non-US factor sets."""
+    load_nowcast_monthly: Callable[[datetime], pd.DataFrame] | None = None
+    """The monthly India nowcast frame (``data.india_nowcast``) for uploaded track records.
+    ``None``: not wired, so a monthly upload on the nowcast set is refused."""
     load_schemes: Callable[[datetime], list[AmfiScheme]] | None = None
     """AMFI scheme master loader for ``GET /api/funds``."""
     load_fund: Callable[[str, datetime], AmfiFundHistory] | None = None
@@ -137,7 +140,19 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
 
         return load_india("daily", data_dir=data_dir, now=now)
 
+    def load_nowcast(frequency: Literal["daily", "monthly"], now: datetime) -> pd.DataFrame:
+        from factordesk.data.india_nowcast import load_india_nowcast
+
+        return load_india_nowcast(frequency, provider=price_provider, data_dir=data_dir, now=now)
+
+    def load_nowcast_daily(now: datetime) -> pd.DataFrame:
+        return load_nowcast("daily", now)
+
     def set_status_fn(factor_set: FactorSet, now: datetime) -> FactorStatus | None:
+        if factor_set == "india_nowcast":
+            from factordesk.data.india_nowcast import nowcast_status
+
+            return nowcast_status("daily", data_dir=data_dir, now=now)
         if factor_set == "us":
             return factor_status(data_dir=data_dir, now=now)
         if factor_set == "india":
@@ -147,7 +162,13 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         return None
 
     def refresh_set_fn(factor_set: FactorSet, now: datetime) -> None:
-        if factor_set == "india":
+        if factor_set == "india_nowcast":
+            from factordesk.data.india_nowcast import load_india_nowcast
+
+            load_india_nowcast(
+                "daily", provider=price_provider, refresh=True, data_dir=data_dir, now=now
+            )
+        elif factor_set == "india":
             from factordesk.data.iima import load_india
 
             load_india("daily", refresh=True, data_dir=data_dir, now=now)
@@ -251,7 +272,12 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         load_india_macro=india_macro,
         load_energy=energy,
         load_ff6=load_ff6_daily,
-        load_set_frame={"europe": load_europe_ff6_daily, "india": load_india_daily},
+        load_set_frame={
+            "europe": load_europe_ff6_daily,
+            "india": load_india_daily,
+            "india_nowcast": load_nowcast_daily,
+        },
+        load_nowcast_monthly=lambda now: load_nowcast("monthly", now),
         set_status=set_status_fn,
         refresh_set=refresh_set_fn,
         load_schemes=load_schemes_fn,

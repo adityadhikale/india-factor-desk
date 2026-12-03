@@ -267,10 +267,8 @@ def validate_model_for_set(model: FactorModel, factor_set: FactorSet) -> None:
 
 
 def default_model_for_set(factor_set: FactorSet) -> FactorModel:
-    """Default regression model for a factor set (FF5 for US/Europe, Carhart for India)."""
-    if factor_set == "india":
-        return "carhart"
-    return "ff5"
+    """Default regression model for a factor set (``FactorSetSpec.default_model``)."""
+    return cast(FactorModel, factor_set_spec(factor_set).default_model)
 
 
 def default_ccy_for_set(factor_set: FactorSet) -> ReferenceCurrency:
@@ -804,7 +802,7 @@ class ReportService:
         europe: WorldBenchmarkInput | None = None
         india: WorldBenchmarkInput | None = None
         em: WorldBenchmarkInput | None = None
-        if factor_set == "india":
+        if factor_set_spec(factor_set).region == "india":
             india_loader = self.deps.load_india_benchmark
             em_loader = self.deps.load_em_benchmark
             india = None if india_loader is None else await self.runtime.run(india_loader)
@@ -911,7 +909,7 @@ class ReportService:
 
         from factordesk.section_hooks.context import SectionInputs
 
-        if factor_set == "india":
+        if factor_set_spec(factor_set).region == "india":
             india_loader = self.deps.load_india_macro
             if india_loader is None:
                 return inputs

@@ -43,6 +43,7 @@ from factordesk.data.fred import (
     load_fred_series,
 )
 from factordesk.data.prices import PriceProvider, collapse_duplicate_dates
+from factordesk.factor_sets import factor_set_spec
 from factordesk.report.base import SampleInfo, Status
 from factordesk.report.sections.macro import (
     EUR_MODEL_NOTE,
@@ -325,7 +326,7 @@ def _build_india_macro(ctx: SectionContext) -> MacroSection | None:
 
 def build_macro(ctx: SectionContext) -> MacroSection | None:
     """The section, or ``None`` when the feature did not run (no macro input)."""
-    if ctx.factor_set == "india":
+    if factor_set_spec(ctx.factor_set).region == "india":
         return _build_india_macro(ctx)
     macro = ctx.inputs.macro
     if macro is None:

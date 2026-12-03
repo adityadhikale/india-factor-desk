@@ -170,7 +170,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     rep.add_argument(
         "--factor-set",
-        choices=("us", "europe", "india"),
+        choices=("us", "europe", "india", "india_nowcast"),
         default="us",
         help="regional factor set (default: us)",
     )
@@ -178,7 +178,8 @@ def _parser() -> argparse.ArgumentParser:
         "--model",
         choices=("ff3", "ff5", "ff6", "carhart"),
         default=None,
-        help="regression model (default: ff5 for us/europe, carhart for india)",
+        help="regression model (default: ff5 for us/europe, carhart for india, ff3 for "
+        "india_nowcast)",
     )
     rep.add_argument(
         "--ccy",
@@ -201,7 +202,7 @@ def _parser() -> argparse.ArgumentParser:
     fac_ref.add_argument(
         "--set",
         dest="factor_set",
-        choices=("us", "europe", "india"),
+        choices=("us", "europe", "india", "india_nowcast"),
         default="us",
         help="factor set to refresh (default: us)",
     )
@@ -209,7 +210,7 @@ def _parser() -> argparse.ArgumentParser:
     fac_stat.add_argument(
         "--set",
         dest="factor_set",
-        choices=("us", "europe", "india"),
+        choices=("us", "europe", "india", "india_nowcast"),
         default="us",
         help="factor set to inspect (default: us)",
     )
@@ -254,6 +255,45 @@ def _print_status(status: FactorStatus) -> None:
 
 
 def _cmd_factors(action: str, now: datetime, factor_set: str = "us") -> int:
+    if factor_set == "india_nowcast":
+        from factordesk.data.india_nowcast import load_india_nowcast, nowcast_status
+        from factordesk.data.prices import YFinanceProvider
+
+        if action == "status":
+            status = nowcast_status("daily", now=now)
+            if status is None:
+                _err(
+                    "no India nowcast cached; run 'factordesk factors refresh --set india_nowcast'"
+                )
+                return EXIT_DATA
+            _print_status(status)
+            return EXIT_OK
+        try:
+            frame = load_india_nowcast(
+                "daily",
+                provider=YFinanceProvider(cache_dir=Path(get_settings().data_dir) / "prices"),
+                refresh=True,
+                now=now,
+            )
+        except (FactorDownloadError, httpx.HTTPError, OSError) as exc:
+            _err(f"could not download the nowcast inputs ({exc}); check your network connection")
+            return EXIT_NETWORK
+        except FactorDataError as exc:
+            _err(f"the India nowcast could not be built ({exc}); the cache was kept")
+            return EXIT_DATA
+        meta = frame.attrs.get("nowcast", {})
+        print(
+            f"India nowcast rebuilt: IIMA to {meta.get('library_last_date')}, "
+            f"nowcast to {meta.get('nowcast_last_date')}."
+        )
+        for check in meta.get("checks", []):
+            corr = check.get("daily_corr")
+            shown = "n/a" if corr is None else f"{corr:.2f}"
+            print(f"  {check['target']:<7} {check['status']:<17} holdout daily corr {shown}")
+        status = nowcast_status("daily", now=now)
+        if status is not None:
+            _print_status(status)
+        return EXIT_OK
     if factor_set == "india":
         from factordesk.data.iima import iima_status, load_india
 

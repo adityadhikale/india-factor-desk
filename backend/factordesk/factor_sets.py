@@ -29,9 +29,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 LayoutName = Literal["ff5", "ff3"]
-FactorSetKey = Literal["us", "europe", "india"]
+FactorSetKey = Literal["us", "europe", "india", "india_nowcast"]
 """Every registered factor set. The API exposes a subset until a set's loader is wired."""
 CurrencyCode = Literal["USD", "EUR", "INR"]
+Region = Literal["us", "europe", "india"]
+"""The market a factor set describes. Region-specific inputs (the Nifty 50 world-beta block, the
+India macro panel) follow the region, not the set key, so every India set gets them."""
 
 FACTOR_COLUMN_CODES: dict[str, str] = {
     "Mkt-RF": "mkt_rf",
@@ -105,7 +108,28 @@ class FactorSetSpec:
     """True when the world-beta, macro and energy sections run (on US inputs) for this set."""
     shrinkage: bool
     """True when the shrunk-beta section runs (its prior is built from US portfolios)."""
+    region: Region
+    """The market the set describes (see ``Region``)."""
+    nowcast: bool = False
+    """True when the rows after the published library's last date are a CREST nowcast
+    (``data.india_nowcast``): the momentum column is empty there, so the momentum model and the
+    alpha strip stop at the library's last date while the base models run to the nowcast's."""
 
+    @property
+    def default_model(self) -> str:
+        """The report model of a request that names none: the momentum model for the published
+        India library (Carhart), the base model elsewhere (FF5; FF3 for the India nowcast, whose
+        momentum column ends at the library's last date)."""
+        if self.region == "india" and not self.nowcast:
+            return self.layout.momentum_model
+        return self.layout.base_model
+
+
+IIMA_SOURCE_URL = "https://faculty.iima.ac.in/iffm/Indian-Fama-French-Momentum/"
+IIMA_CITATION = (
+    "Agarwalla, S. K., Jacob, J. and Varma, J. R. (2013), Four factor model in Indian equities "
+    "market, Working Paper W.P. No. 2013-09-05, Indian Institute of Management, Ahmedabad."
+)
 
 FACTOR_SET_SPECS: dict[FactorSetKey, FactorSetSpec] = {
     "us": FactorSetSpec(
@@ -119,6 +143,7 @@ FACTOR_SET_SPECS: dict[FactorSetKey, FactorSetSpec] = {
         citation=None,
         us_sections=True,
         shrinkage=True,
+        region="us",
     ),
     "europe": FactorSetSpec(
         key="europe",
@@ -131,6 +156,7 @@ FACTOR_SET_SPECS: dict[FactorSetKey, FactorSetSpec] = {
         citation=None,
         us_sections=True,
         shrinkage=False,
+        region="europe",
     ),
     "india": FactorSetSpec(
         key="india",
@@ -139,14 +165,25 @@ FACTOR_SET_SPECS: dict[FactorSetKey, FactorSetSpec] = {
         layout=FF3_LAYOUT,
         currency="INR",
         source_label="IIM Ahmedabad Indian Fama-French-Momentum data library",
-        source_url="https://faculty.iima.ac.in/iffm/Indian-Fama-French-Momentum/",
-        citation=(
-            "Agarwalla, S. K., Jacob, J. and Varma, J. R. (2013), Four factor model in Indian "
-            "equities market, Working Paper W.P. No. 2013-09-05, Indian Institute of Management, "
-            "Ahmedabad."
-        ),
+        source_url=IIMA_SOURCE_URL,
+        citation=IIMA_CITATION,
         us_sections=False,
         shrinkage=False,
+        region="india",
+    ),
+    "india_nowcast": FactorSetSpec(
+        key="india_nowcast",
+        label="India nowcast",
+        long_label="India (IIMA + CREST nowcast)",
+        layout=FF3_LAYOUT,
+        currency="INR",
+        source_label="IIM Ahmedabad data library, extended by the CREST proxy nowcast",
+        source_url=IIMA_SOURCE_URL,
+        citation=IIMA_CITATION,
+        us_sections=False,
+        shrinkage=False,
+        region="india",
+        nowcast=True,
     ),
 }
 

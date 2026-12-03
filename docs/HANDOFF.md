@@ -4,7 +4,7 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-03, after Phase 7.
+Last updated: 2026-12-03, after Phase 8.
 
 ---
 
@@ -21,14 +21,16 @@ working unchanged.
 
 Decisions already made by the owner (do not reopen):
 - India is a **third factor set** (`"india"`), not a fork.
-- Factors come from the **IIMA library** first; building our own factors is a later phase (8).
+- Factors come from the **IIMA library** first; Phase 8 extends them with a proxy nowcast
+  (`india_nowcast`), on which only CAPM and FF3 run past the IIMA last date.
 - Prices: **Yahoo `.NS` / `.BO`** through the existing loader.
 - **AMFI NAV history** becomes a new report subject (Phase 5).
 
 ## 2. Repository state
 
 - Path: `a:\CREST\Stock Factor\india-factor-desk` (Windows 11).
-- Branch: **`feature/india-factor-set`** at `b74d627` (synced with `origin/main` at `8817021`; not pushed).
+- Branch: **`feature/india-factor-set`**, Phase 8 committed on top of `bbf3122` (synced with
+  `origin/main` at `8817021`; not pushed).
 - Recent commits on `feature/india-factor-set`:
   - `901dc52` Phase 6: India frontend, CREST branding, INR/Carhart defaults, and AMFI search
   - `c6cefb9` Phase 6: minimal 80% white and dark blue theme with Plus Jakarta Sans
@@ -82,10 +84,12 @@ $env:PYTHONPATH = "backend"; .venv\Scripts\python.exe -m factordesk.api.openapi_
 cd frontend; npm run gen:types
 ```
 
-Latest verified state (Phase 7): `ruff check`, `ruff format --check` (195 files), `pyright` strict
-(0 errors), frontend `typecheck` / `lint` / `build` / `vitest` (74 files, 1084 passed), and
-targeted backend tests (`test_ticker_golden`, `test_ff6_report`, `test_cli`, `test_india_extras`:
-85 passed) all green. Live tests (`pytest -m live`) and Playwright E2E were not re-run in Phase 7.
+Latest verified state (Phase 8): `ruff check`, `ruff format --check` (198 files), `pyright` strict
+(0 errors), full offline `pytest` (1783 passed before the registry test was updated for the new
+set; that test and every touched module re-run green afterwards), frontend `typecheck` / `lint` /
+`build` / `vitest` (75 files, 1090 passed). Live: a full nowcast build and two CLI reports on
+`NIFTYBEES.NS` (FF3 to 2026-12-01, Carhart to 2025-12-31). Live tests (`pytest -m live`) and
+Playwright E2E were not re-run.
 
 ## 5. Phase status
 
@@ -99,7 +103,7 @@ targeted backend tests (`test_ticker_golden`, `test_ff6_report`, `test_cli`, `te
 | 5 | AMFI mutual-fund NAVs | **Done** |
 | 6 | Frontend | **Done** |
 | 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | **Done** |
-| 8 | Own factor construction / nowcast | Pending |
+| 8 | Hybrid proxy nowcast (`india_nowcast`) | **Done** |
 | 9 | Docs, packaging, CI | Pending |
 
 ### What Phase 1 built (use it, don't rebuild it)
@@ -184,6 +188,27 @@ targeted backend tests (`test_ticker_golden`, `test_ff6_report`, `test_cli`, `te
 - `data/fred.py`, `analytics/macro.py`, `report/sections/macro.py`, `section_hooks/macro.py`: added India macro panel (`GOLDBEES.NS`, Brent `DCOILBRENTEU`, `DEXINUS`, and monthly 10Y G-Sec `INDIRLTLT01STM`).
 - `tests/test_india_extras.py`, `test_audit.py`, `test_prices_incremental.py`, `test_portfolio_models.py`; OpenAPI and TS types regenerated.
 
+### What Phase 8 built
+
+See `INDIA_FACTOR_PLAN.md` ("Phase 8 done") for the feasibility numbers and decisions. In short:
+- `analytics/nowcast.py` (pure sort, rate accrual, calibration, holdout, assembly) and
+  `data/india_nowcast.py` (NSE Nifty Total Market list, Yahoo shares/prices, FRED `INDIR3TIB01STM`,
+  daily cache under `<data_dir>/factors/india_nowcast/`).
+- New set `india_nowcast` in `factor_sets.py` (`region="india"`, `nowcast=True`, default model FF3).
+  Its frame is IIMA to the IIMA last date, then nowcast rows with `Mom` NaN, so `_model_frame` ends
+  Carhart there while CAPM/FF3 run on. `FactorReport.nowcast` carries per-factor holdout checks.
+- Region-based branching (`spec.region == "india"`) replaced key comparisons in `service.py` and
+  `section_hooks/macro.py`.
+- CLI: `factordesk factors refresh --set india_nowcast` (first build downloads ~750 histories; later
+  builds reuse the price cache, ~20 s).
+- Tests: `tests/test_india_nowcast.py` (16), `frontend/src/state/nowcastSet.test.ts` (6).
+- Fixed in passing: `WorldBetaSection` OpenAPI schema (Phase 7 serializer) and the report header,
+  which labelled every non-Europe set "US".
+
+Open issue: FRED's CSV endpoint hangs for the project's `httpx` client (curl works), so `fred.py`
+loads can time out; this blocks a fresh nowcast build and the India macro panel when the FRED cache
+is cold. Recommended fix: FRED's keyed API with `FRED_API_KEY` in `.env`. Not done; owner to decide.
+
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 
 `FactorSet` Literal in `data/french.py:72` (add `india`), `FactorModel` in `report/schema.py:103`
@@ -192,20 +217,12 @@ targeted backend tests (`test_ticker_golden`, `test_ff6_report`, `test_cli`, `te
 (`section_hooks/registry.py`: `FF5_ONLY` → "base model of the set") and a factor-set dimension on
 `HookSpec`, `section_hooks/context.py: FACTOR_MODELS`.
 
-## 6. Next options (Phase 8 or Phase 9)
+## 6. Next options
 
-Phases 0–7 are complete. Before writing code in a new session, confirm with the user which
-workstream to tackle next:
+Phases 0–8 are complete. Before writing code in a new session, confirm with the user which to do:
 
-- **Option A — Phase 8 (Own factor construction / nowcast):**
-  IIMA currently stops at `2025-12` (~3 releases/year). Ask the user which data source to use:
-  1. **Proxy-based daily nowcast** using NSE/Yahoo ETFs & indices calibrated on the IIMA overlap
-     (free, no paid vendor needed), or
-  2. **Bottom-up 2×3 Fama-French-Carhart sort** from a local fundamentals/universe export (CMIE
-     Prowess, Ace Equity, or CSV/Parquet).
-  Register the result as a new `FactorSetSpec` (e.g. `india_crest`) in `backend/factordesk/factor_sets.py`
-  and validate correlation > 0.9 against IIMA on the overlap.
-- **Option B — Phase 9 (Docs, packaging, CI) & final verification:**
+- **FRED access fix** (see the open issue under Phase 8).
+- **Phase 9 (Docs, packaging, CI) & final verification:**
   - Update `README.md` (India coverage, IIMA citation, data lag, INR, AMFI usage, licence caveat)
     and `THIRD_PARTY_NOTICES.md` (IIMA and AMFI data terms). Leave `CITATION.cff` untouched.
   - Run full offline `pytest -q -p no:cacheprovider` (with `PYTHONPATH=backend`), live smoke tests

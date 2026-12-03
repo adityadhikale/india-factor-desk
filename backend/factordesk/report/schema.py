@@ -557,6 +557,50 @@ class CurrencyInfo(FrozenModel):
     )
 
 
+NowcastCheckStatus = Literal["pass", "low_confidence", "insufficient_data", "not_nowcast"]
+
+
+class NowcastFactorCheck(FrozenModel):
+    """How well one factor's nowcast tracks the published library on held-out dates."""
+
+    factor: str = Field(description="Factor column (Mkt-RF, SMB, HML, RF, Mom).")
+    status: NowcastCheckStatus = Field(
+        description="pass: daily holdout correlation at or above pass_correlation; "
+        "low_confidence: below it; insufficient_data: too few rows to score (null values); "
+        "not_nowcast: the factor is not extended (momentum)."
+    )
+    reason: str | None = Field(description="Why the status is not pass; None when it is.")
+    daily_corr: float | None = Field(
+        description="Correlation of predicted and published daily values on the holdout."
+    )
+    monthly_corr: float | None = Field(
+        description="Correlation of the compounded calendar months of the holdout."
+    )
+    n_train: int = Field(description="Library rows the holdout calibration was fitted on.")
+    n_test: int = Field(description="Held-out library rows scored.")
+    test_start: date | None
+    test_end: date | None
+
+
+class NowcastInfo(FrozenModel):
+    """Where the published factor library ends and the CREST nowcast takes over."""
+
+    library_last_date: date = Field(
+        description="Last date of the published library (IIMA). Models with momentum (Carhart, "
+        "the alpha strip) end here."
+    )
+    nowcast_first_date: date | None = Field(description="First nowcast date; None when none.")
+    nowcast_last_date: date | None = Field(description="Last nowcast date; None when none.")
+    rows_in_sample: int = Field(
+        description="Rows of this report's sample dated after library_last_date."
+    )
+    pass_correlation: float = Field(description="Holdout correlation a factor needs to pass.")
+    universe: str = Field(description="Stock universe of the bottom-up size sort.")
+    universe_as_of: date = Field(description="Date the constituent list was downloaded.")
+    universe_size: int = Field(description="Constituents with a share count.")
+    checks: list[NowcastFactorCheck] = Field(description="One per factor column.")
+
+
 class FactorReport(FrozenModel):
     """Everything the UI or an exported file needs to describe one subject's factor exposures."""
 
@@ -576,12 +620,19 @@ class FactorReport(FrozenModel):
         description="Factor model of the regression when it is not the set's base model "
         "(ff6 for Ken French, carhart for India). Absent (not null) for a base-model report.",
     )
-    factor_set: Literal["europe", "india"] | None = Field(
+    factor_set: Literal["europe", "india", "india_nowcast"] | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
         description="Regional factor set of the regression when it is not the US one: europe = "
-        "Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR). Absent "
-        "(not null) for a report on the US factors.",
+        "Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR), "
+        "india_nowcast = the IIMA factors extended past their last date by the CREST nowcast. "
+        "Absent (not null) for a report on the US factors.",
+    )
+    nowcast: NowcastInfo | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Where the published library ends and the nowcast begins, with each "
+        "factor's holdout check. Absent (not null) unless factor_set is india_nowcast.",
     )
     currency: CurrencyInfo | None = Field(
         default=None,

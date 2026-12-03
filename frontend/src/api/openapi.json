@@ -39,7 +39,8 @@
               "enum": [
                 "us",
                 "europe",
-                "india"
+                "india",
+                "india_nowcast"
               ],
               "type": "string",
               "description": "Regional factor set: us, europe, or india.",
@@ -87,7 +88,8 @@
               "enum": [
                 "us",
                 "europe",
-                "india"
+                "india",
+                "india_nowcast"
               ],
               "type": "string",
               "description": "Regional factor set: us, europe, or india.",
@@ -419,7 +421,8 @@
               "enum": [
                 "us",
                 "europe",
-                "india"
+                "india",
+                "india_nowcast"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -944,7 +947,8 @@
               "enum": [
                 "us",
                 "europe",
-                "india"
+                "india",
+                "india_nowcast"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -1158,7 +1162,8 @@
               "enum": [
                 "us",
                 "europe",
-                "india"
+                "india",
+                "india_nowcast"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -1350,7 +1355,8 @@
               "enum": [
                 "us",
                 "europe",
-                "india"
+                "india",
+                "india_nowcast"
               ],
               "type": "string",
               "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
@@ -2331,7 +2337,8 @@
             "enum": [
               "us",
               "europe",
-              "india"
+              "india",
+              "india_nowcast"
             ],
             "title": "Factor Set",
             "description": "Regional Fama-French factor set: us (default) or europe.",
@@ -2433,7 +2440,8 @@
             "enum": [
               "us",
               "europe",
-              "india"
+              "india",
+              "india_nowcast"
             ],
             "title": "Factor Set",
             "description": "Regional factor set: us (default), europe, or india.",
@@ -3435,7 +3443,8 @@
                 "type": "string",
                 "enum": [
                   "europe",
-                  "india"
+                  "india",
+                  "india_nowcast"
                 ]
               },
               {
@@ -3443,7 +3452,18 @@
               }
             ],
             "title": "Factor Set",
-            "description": "Regional factor set of the regression when it is not the US one: europe = Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR). Absent (not null) for a report on the US factors."
+            "description": "Regional factor set of the regression when it is not the US one: europe = Developed Europe (in US dollars), india = IIM Ahmedabad four-factor (in INR), india_nowcast = the IIMA factors extended past their last date by the CREST nowcast. Absent (not null) for a report on the US factors."
+          },
+          "nowcast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NowcastInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the published library ends and the nowcast begins, with each factor's holdout check. Absent (not null) unless factor_set is india_nowcast."
           },
           "currency": {
             "anyOf": [
@@ -5453,6 +5473,196 @@
         "title": "NonOverlappingAlpha",
         "description": "Family FR1 (R5.2): disjoint 252-row windows tiled from the end of S."
       },
+      "NowcastFactorCheck": {
+        "properties": {
+          "factor": {
+            "type": "string",
+            "title": "Factor",
+            "description": "Factor column (Mkt-RF, SMB, HML, RF, Mom)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "low_confidence",
+              "insufficient_data",
+              "not_nowcast"
+            ],
+            "title": "Status",
+            "description": "pass: daily holdout correlation at or above pass_correlation; low_confidence: below it; insufficient_data: too few rows to score (null values); not_nowcast: the factor is not extended (momentum)."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why the status is not pass; None when it is."
+          },
+          "daily_corr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Corr",
+            "description": "Correlation of predicted and published daily values on the holdout."
+          },
+          "monthly_corr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Corr",
+            "description": "Correlation of the compounded calendar months of the holdout."
+          },
+          "n_train": {
+            "type": "integer",
+            "title": "N Train",
+            "description": "Library rows the holdout calibration was fitted on."
+          },
+          "n_test": {
+            "type": "integer",
+            "title": "N Test",
+            "description": "Held-out library rows scored."
+          },
+          "test_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Start"
+          },
+          "test_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "factor",
+          "status",
+          "reason",
+          "daily_corr",
+          "monthly_corr",
+          "n_train",
+          "n_test",
+          "test_start",
+          "test_end"
+        ],
+        "title": "NowcastFactorCheck",
+        "description": "How well one factor's nowcast tracks the published library on held-out dates."
+      },
+      "NowcastInfo": {
+        "properties": {
+          "library_last_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Library Last Date",
+            "description": "Last date of the published library (IIMA). Models with momentum (Carhart, the alpha strip) end here."
+          },
+          "nowcast_first_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nowcast First Date",
+            "description": "First nowcast date; None when none."
+          },
+          "nowcast_last_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nowcast Last Date",
+            "description": "Last nowcast date; None when none."
+          },
+          "rows_in_sample": {
+            "type": "integer",
+            "title": "Rows In Sample",
+            "description": "Rows of this report's sample dated after library_last_date."
+          },
+          "pass_correlation": {
+            "type": "number",
+            "title": "Pass Correlation",
+            "description": "Holdout correlation a factor needs to pass."
+          },
+          "universe": {
+            "type": "string",
+            "title": "Universe",
+            "description": "Stock universe of the bottom-up size sort."
+          },
+          "universe_as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "Universe As Of",
+            "description": "Date the constituent list was downloaded."
+          },
+          "universe_size": {
+            "type": "integer",
+            "title": "Universe Size",
+            "description": "Constituents with a share count."
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/NowcastFactorCheck"
+            },
+            "type": "array",
+            "title": "Checks",
+            "description": "One per factor column."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "library_last_date",
+          "nowcast_first_date",
+          "nowcast_last_date",
+          "rows_in_sample",
+          "pass_correlation",
+          "universe",
+          "universe_as_of",
+          "universe_size",
+          "checks"
+        ],
+        "title": "NowcastInfo",
+        "description": "Where the published factor library ends and the CREST nowcast takes over."
+      },
       "PerformanceDrawdown": {
         "properties": {
           "max_drawdown": {
@@ -6003,7 +6213,8 @@
             "enum": [
               "us",
               "europe",
-              "india"
+              "india",
+              "india_nowcast"
             ],
             "title": "Factor Set",
             "description": "Regional Fama-French factor set of the report: us (default) or europe (Developed Europe, in US dollars); left out of the JSON when us.",
@@ -10523,7 +10734,7 @@
                 "type": "null"
               }
             ],
-            "description": "Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) for India reports; null when not computed."
+            "description": "Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) for India reports; absent (not null) when not computed."
           },
           "em": {
             "anyOf": [
@@ -10534,7 +10745,7 @@
                 "type": "null"
               }
             ],
-            "description": "Quick beta against the MSCI EM proxy (EEM) for India reports; null when not computed."
+            "description": "Quick beta against the MSCI EM proxy (EEM) for India reports; absent (not null) when not computed."
           },
           "labels": {
             "items": {
@@ -10568,8 +10779,6 @@
           "comparison",
           "comparison_text",
           "europe",
-          "india",
-          "em",
           "labels"
         ],
         "title": "WorldBetaSection",
