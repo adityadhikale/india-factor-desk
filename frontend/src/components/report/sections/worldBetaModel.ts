@@ -12,11 +12,25 @@ export function compareFits(world: BetaFit, us: BetaFit): Comparison {
   return world.beta > us.beta ? "higher" : "lower";
 }
 
+/** A proxy block when it carries a result (status ok, both fits), else null. */
+export function proxyOk(p: ProxyBeta | null | undefined): ProxyBeta | null {
+  if (p === null || p === undefined || p.status !== "ok" || p.benchmark === null || p.us_market === null) return null;
+  return p;
+}
+
 /** The Europe block when it carries a result (status ok, both fits), else null. */
 export function europeOk(s: WorldBetaSection): ProxyBeta | null {
-  const e = s.europe;
-  if (e === null || e === undefined || e.status !== "ok" || e.benchmark === null || e.us_market === null) return null;
-  return e;
+  return proxyOk(s.europe);
+}
+
+/** The India Nifty 50 block when it carries a result (status ok, both fits), else null. */
+export function indiaOk(s: WorldBetaSection): ProxyBeta | null {
+  return proxyOk(s.india);
+}
+
+/** The MSCI EM block when it carries a result (status ok, both fits), else null. */
+export function emOk(s: WorldBetaSection): ProxyBeta | null {
+  return proxyOk(s.em);
 }
 
 /** Same fit to the digits shown; used to decide whether the Europe days need their own US market row. */

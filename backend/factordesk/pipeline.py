@@ -76,7 +76,7 @@ from factordesk.analytics.sample import (
 from factordesk.analytics.subject import ReturnSubject, subject_from_history
 from factordesk.data import factors as factor_data
 from factordesk.data import french, iima
-from factordesk.data.audit import AuditReport, audit_levels, audit_prices
+from factordesk.data.audit import AuditReport, audit_levels, audit_prices, calendar_for_ticker
 from factordesk.data.french import FactorSet
 from factordesk.data.prices import (
     SUPPORTED_CURRENCY,
@@ -1007,7 +1007,11 @@ def _subject_audit(
     A ticker is audited on ``audit_history`` (its unconverted prices) when given."""
     if subject.history is not None:
         audited = subject.history if audit_history is None else unique_dates(audit_history)
-        audit = audit_prices(audited.frame, duplicate_dates=audited.duplicate_dates)
+        audit = audit_prices(
+            audited.frame,
+            duplicate_dates=audited.duplicate_dates,
+            calendar=calendar_for_ticker(audited.ticker),
+        )
     else:
         audit = audit_levels(subject.levels, subject.frequency)
     if not subject.findings:

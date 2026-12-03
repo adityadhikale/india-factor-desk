@@ -12,7 +12,7 @@ import { AxisRow } from "../barParts";
 import { Panel } from "../Panel";
 import type { ReportPanelProps } from "../types";
 import { worldBetaLead, worldBetaSpanNote } from "../../../text/outcomeDeep";
-import { europeOk, sameFit } from "./worldBetaModel";
+import { emOk, europeOk, indiaOk, sameFit } from "./worldBetaModel";
 import type { BetaFit, ProxyBeta } from "./worldBetaModel";
 import "./WorldBetaPanel.css";
 
@@ -136,8 +136,10 @@ export function WorldBetaBody({ report }: ReportPanelProps) {
   const s = report.world_beta;
   if (s === null) return null;
   const europe = europeOk(s);
+  const india = indiaOk(s);
+  const em = emOk(s);
   const world = s.status === "ok" && s.world !== null && s.us_market !== null;
-  if (!world && europe === null) {
+  if (!world && europe === null && india === null && em === null) {
     return (
       <Panel
         id="world-beta"
@@ -160,8 +162,29 @@ export function WorldBetaBody({ report }: ReportPanelProps) {
       days: count(europe.n_days),
     });
   }
+  if (india?.benchmark) {
+    rows.push({
+      key: "india",
+      label: "Nifty 50",
+      sub: "price index",
+      tip: "Nifty 50 price index (^NSEI, INR; excludes dividends)",
+      fit: india.benchmark,
+      days: count(india.n_days),
+    });
+  }
+  if (em?.benchmark) {
+    rows.push({
+      key: "em",
+      label: "MSCI EM",
+      sub: "EEM stand-in",
+      tip: "iShares MSCI Emerging Markets ETF (EEM), a stand-in for MSCI EM",
+      fit: em.benchmark,
+      days: count(em.n_days),
+    });
+  }
+  const marketLabel = report.factor_set === "india" ? "Indian market, one-factor, same days" : "US market, one-factor, same days";
   if (world && s.us_market !== null) {
-    rows.push({ key: "us", label: "US market, one-factor, same days", tip: "Fama-French market factor, Mkt-RF, alone in the regression, so it can differ from the market beta of the full factor model in the summary", fit: s.us_market, days: count(s.sample.n) });
+    rows.push({ key: "us", label: marketLabel, tip: "Fama-French market factor, Mkt-RF, alone in the regression, so it can differ from the market beta of the full factor model in the summary", fit: s.us_market, days: count(s.sample.n) });
   }
   if (europe?.us_market && !(s.us_market && sameFit(europe.us_market, s.us_market))) {
     rows.push({

@@ -933,7 +933,9 @@ class YFinanceProvider:
             if today_cache is not None:
                 return HistoryRefresh(today_cache, "cached")
             prior = self._latest_cache(symbol)
-            if prior is not None and _last_date(prior.frame) >= latest_completed_session(now_utc):
+            if prior is not None and _last_date(prior.frame) >= latest_completed_session(
+                now_utc, symbol
+            ):
                 return HistoryRefresh(prior, "cached")
             settings = self._settings or _settings_from_config()
             limiter = RateLimiter(
@@ -1049,6 +1051,23 @@ REBASE_TOLERANCE = 1e-6
 """Relative difference of ``adj_close`` or ``close`` above which an overlap row changed."""
 _DISTRIBUTION_COLUMNS = ("dividends", "capital_gains")
 _NEW_YORK = ZoneInfo("America/New_York")
+_KOLKATA = ZoneInfo("Asia/Kolkata")
+INDIAN_EXCHANGE_SUFFIXES: tuple[str, ...] = (".NS", ".BO")
+INDIAN_INDEX_TICKERS: frozenset[str] = frozenset(
+    {"^NSEI", "^CRSLDX", "^BSESN", "^CNX500", "^NSEBANK"}
+)
+
+
+def is_indian_ticker(ticker: str | None) -> bool:
+    """True when ``ticker`` is an NSE/BSE listing (``.NS``/``.BO``) or Indian index."""
+    if not ticker:
+        return False
+    upper = ticker.strip().upper()
+    return upper.endswith(INDIAN_EXCHANGE_SUFFIXES) or upper in INDIAN_INDEX_TICKERS
+
+
+def _exchange_timezone(ticker: str | None) -> ZoneInfo:
+    return _KOLKATA if is_indian_ticker(ticker) else _NEW_YORK
 
 
 def _last_date(frame: pd.DataFrame) -> date:
@@ -1081,13 +1100,16 @@ def _refresh_start(frame: pd.DataFrame) -> date:
     return start
 
 
-def latest_completed_session(now_utc: datetime) -> date:
-    """The latest weekday before today in New York: the newest bar a cache can be expected to hold.
+def latest_completed_session(now_utc: datetime, ticker: str | None = None) -> date:
+    """The latest weekday before today in the ticker's exchange timezone.
 
-    Today's bar is never stored (M1.3), and exchange holidays are not modelled: on a holiday the
-    refresh asks once, learns there is nothing new, and today's cache file records the check.
+    Uses ``Asia/Kolkata`` for Indian listings (``.NS``/``.BO`` and Indian indices) and
+    ``America/New_York`` otherwise. Today's bar is never stored (M1.3), and exchange holidays
+    are not modelled: on a holiday the refresh asks once, learns there is nothing new, and
+    today's cache file records the check.
     """
-    day = now_utc.astimezone(_NEW_YORK).date() - timedelta(days=1)
+    tz = _exchange_timezone(ticker)
+    day = now_utc.astimezone(tz).date() - timedelta(days=1)
     while day.weekday() >= 5:
         day -= timedelta(days=1)
     return day

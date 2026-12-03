@@ -4767,7 +4767,11 @@
               "def",
               "comm",
               "infl",
-              "usd"
+              "usd",
+              "gsec",
+              "brent",
+              "gold",
+              "fx"
             ],
             "title": "Code"
           },
@@ -5008,7 +5012,11 @@
                 "def",
                 "comm",
                 "infl",
-                "usd"
+                "usd",
+                "gsec",
+                "brent",
+                "gold",
+                "fx"
               ]
             },
             "type": "array",
@@ -10506,6 +10514,28 @@
             ],
             "description": "The same quick beta against the Europe proxy (IEUR, stand-in for MSCI Europe), with its own status and reason; null when it was not computed. The section status is that of the ACWI fields above, so a failed Europe block never changes it."
           },
+          "india": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyBeta"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) for India reports; null when not computed."
+          },
+          "em": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyBeta"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quick beta against the MSCI EM proxy (EEM) for India reports; null when not computed."
+          },
           "labels": {
             "items": {
               "type": "string",
@@ -10538,6 +10568,8 @@
           "comparison",
           "comparison_text",
           "europe",
+          "india",
+          "em",
           "labels"
         ],
         "title": "WorldBetaSection",

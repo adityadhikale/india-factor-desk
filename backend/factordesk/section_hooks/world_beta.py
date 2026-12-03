@@ -23,7 +23,10 @@ from factordesk.analytics.regression import hac_lags
 from factordesk.analytics.sample import DegenerateInputError
 from factordesk.analytics.world_beta import (
     BENCHMARK_TICKER,
+    EM_WORDS,
     EUROPE_WORDS,
+    INDIA_PROXIES,
+    INDIA_WORDS,
     MIN_OVERLAP,
     PROXIES,
     WORDS,
@@ -34,7 +37,7 @@ from factordesk.analytics.world_beta import (
     compare_betas,
     single_factor_beta,
 )
-from factordesk.data.audit import AuditFinding, audit_prices
+from factordesk.data.audit import AuditFinding, audit_prices, calendar_for_ticker
 from factordesk.data.prices import (
     IncrementalPriceProvider,
     PriceDataError,
@@ -58,9 +61,23 @@ UNAVAILABLE_REASON = "The world fund's prices could not be fetched."
 """Reason of the failed section when ACWI cannot be fetched and no cache exists."""
 EUROPE_UNAVAILABLE_REASON = "The Europe fund's prices could not be fetched."
 """Reason of the Europe block when IEUR cannot be fetched and no cache exists."""
-_UNAVAILABLE = {"world": UNAVAILABLE_REASON, "europe": EUROPE_UNAVAILABLE_REASON}
-_WORDS: dict[str, dict[Comparison, str]] = {"world": WORDS, "europe": EUROPE_WORDS}
-_NOUN = {"world": "world", "europe": "Europe"}
+INDIA_UNAVAILABLE_REASON = "The Nifty 50 index prices could not be fetched."
+"""Reason of the India block when ^NSEI cannot be fetched and no cache exists."""
+EM_UNAVAILABLE_REASON = "The emerging markets fund's prices could not be fetched."
+"""Reason of the EM block when EEM cannot be fetched and no cache exists."""
+_UNAVAILABLE = {
+    "world": UNAVAILABLE_REASON,
+    "europe": EUROPE_UNAVAILABLE_REASON,
+    "india": INDIA_UNAVAILABLE_REASON,
+    "em": EM_UNAVAILABLE_REASON,
+}
+_WORDS: dict[str, dict[Comparison, str]] = {
+    "world": WORDS,
+    "europe": EUROPE_WORDS,
+    "india": INDIA_WORDS,
+    "em": EM_WORDS,
+}
+_NOUN = {"world": "world", "europe": "Europe", "india": "Nifty 50", "em": "MSCI EM"}
 
 _LABELS: list[WorldBetaLabel] = ["L-DESC", "L-WORLD-PROXY", "L-WORLD-ASYNC"]
 
@@ -120,14 +137,19 @@ def build_world_beta(ctx: SectionContext) -> WorldBetaSection | None:
     fields and decides the status of the section; the Europe result is the nested ``europe``
     block with its own status, so one proxy failing never changes the other.
     """
-    inputs = {"world": ctx.inputs.world_benchmark, "europe": ctx.inputs.europe_benchmark}
+    inputs = {
+        "world": ctx.inputs.world_benchmark,
+        "europe": ctx.inputs.europe_benchmark,
+        "india": ctx.inputs.india_benchmark,
+        "em": ctx.inputs.em_benchmark,
+    }
     if inputs["world"] is None:
         return None
     blocks: dict[str, ProxyBeta | None] = {}
-    for key, ticker, label in PROXIES:
+    for key, ticker, label in (*PROXIES, *INDIA_PROXIES):
         bench = inputs[key]
         blocks[key] = None if bench is None else _proxy_block(ctx, bench, key, ticker, label)
-    acwi, europe = blocks["world"], blocks["europe"]
+    acwi, europe, india, em = blocks["world"], blocks["europe"], blocks["india"], blocks["em"]
     assert acwi is not None
     return WorldBetaSection.model_validate(
         {
@@ -152,6 +174,8 @@ def build_world_beta(ctx: SectionContext) -> WorldBetaSection | None:
             "comparison": acwi.comparison,
             "comparison_text": acwi.comparison_text,
             "europe": europe,
+            "india": india,
+            "em": em,
             "labels": _LABELS,
         }
     )
@@ -211,7 +235,11 @@ def _proxy_block(
     if history is None:
         return block("failed", _UNAVAILABLE[key])
     try:
-        audit = audit_prices(history.frame, duplicate_dates=history.duplicate_dates)
+        audit = audit_prices(
+            history.frame,
+            duplicate_dates=history.duplicate_dates,
+            calendar=calendar_for_ticker(history.ticker),
+        )
         warnings = [f.message for f in audit.findings if f.severity == "warn"]
         errors = [f for f in audit.findings if f.severity == "error"]
         overlap = align_overlap(ctx.sample, ctx.subject.calendar, history)

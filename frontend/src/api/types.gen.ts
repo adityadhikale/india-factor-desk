@@ -1881,7 +1881,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "mkt_rf" | "term" | "def" | "comm" | "infl" | "usd";
+            code: "mkt_rf" | "term" | "def" | "comm" | "infl" | "usd" | "gsec" | "brent" | "gold" | "fx";
             /**
              * Name
              * @description Display name: "Mkt-RF", "TERM", "DEF", "COMM", "INFL", "USD".
@@ -2019,7 +2019,7 @@ export interface components {
              * Correlation Codes
              * @description Factors of the correlation matrix, in row and column order.
              */
-            correlation_codes: ("mkt_rf" | "term" | "def" | "comm" | "infl" | "usd")[];
+            correlation_codes: ("mkt_rf" | "term" | "def" | "comm" | "infl" | "usd" | "gsec" | "brent" | "gold" | "fx")[];
             /**
              * Correlation
              * @description Correlation matrix of the factors.
@@ -4212,6 +4212,10 @@ export interface components {
             comparison_text: string | null;
             /** @description The same quick beta against the Europe proxy (IEUR, stand-in for MSCI Europe), with its own status and reason; null when it was not computed. The section status is that of the ACWI fields above, so a failed Europe block never changes it. */
             europe: components["schemas"]["ProxyBeta"] | null;
+            /** @description Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) for India reports; null when not computed. */
+            india: components["schemas"]["ProxyBeta"] | null;
+            /** @description Quick beta against the MSCI EM proxy (EEM) for India reports; null when not computed. */
+            em: components["schemas"]["ProxyBeta"] | null;
             /** Labels */
             labels: ("L-DESC" | "L-WORLD-PROXY" | "L-WORLD-ASYNC")[];
         };

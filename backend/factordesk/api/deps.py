@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from factordesk.data.amfi import AmfiFundHistory, AmfiScheme
     from factordesk.section_hooks.context import (
         EnergyInput,
+        IndiaMacroInput,
         MacroInput,
         SectionInputs,
         WorldBenchmarkInput,
@@ -72,10 +73,16 @@ class AppDeps:
     load_europe_benchmark: Callable[[], WorldBenchmarkInput] | None = None
     """The IEUR history of the Europe block of the world beta, refreshed like the ACWI one.
     Never raises. ``None``: not wired, so the Europe block is null."""
+    load_india_benchmark: Callable[[], WorldBenchmarkInput] | None = None
+    """The Nifty 50 (^NSEI) history of the India block of the world beta. Never raises."""
+    load_em_benchmark: Callable[[], WorldBenchmarkInput] | None = None
+    """The MSCI EM (EEM) history of the EM block of the world beta. Never raises."""
     load_macro: Callable[[], MacroInput] | None = None
     """The fund histories and the dollar index of the macro section, refreshed like the world
     beta proxies (the dollar file is cached per day). Never raises. ``None``: not wired, so the
     macro section is not computed."""
+    load_india_macro: Callable[[], IndiaMacroInput] | None = None
+    """India macro legs (Gold ETF, Brent, INR/USD, 10Y G-Sec). Never raises."""
     load_energy: Callable[[], EnergyInput] | None = None
     """Brent, Henry Hub and KRBN of the energy section, refreshed like the macro funds (the FRED
     files are cached per day). Never raises. ``None``: not wired, so the energy section is not
@@ -190,10 +197,27 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
 
         return load_world_benchmark(price_provider, EUROPE_TICKER)
 
+    def india_benchmark() -> WorldBenchmarkInput:
+        from factordesk.analytics.world_beta import NIFTY50_TICKER
+        from factordesk.section_hooks.world_beta import load_world_benchmark
+
+        return load_world_benchmark(price_provider, NIFTY50_TICKER)
+
+    def em_benchmark() -> WorldBenchmarkInput:
+        from factordesk.analytics.world_beta import EM_TICKER
+        from factordesk.section_hooks.world_beta import load_world_benchmark
+
+        return load_world_benchmark(price_provider, EM_TICKER)
+
     def macro() -> MacroInput:
         from factordesk.section_hooks.macro import load_macro_input
 
         return load_macro_input(price_provider, data_dir=data_dir, now=utc_now())
+
+    def india_macro() -> IndiaMacroInput:
+        from factordesk.section_hooks.macro import load_india_macro_input
+
+        return load_india_macro_input(price_provider, data_dir=data_dir, now=utc_now())
 
     def energy() -> EnergyInput:
         from factordesk.section_hooks.energy import load_energy_input
@@ -221,7 +245,10 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         load_section_inputs=section_inputs,
         load_world_benchmark=world_benchmark,
         load_europe_benchmark=europe_benchmark,
+        load_india_benchmark=india_benchmark,
+        load_em_benchmark=em_benchmark,
         load_macro=macro,
+        load_india_macro=india_macro,
         load_energy=energy,
         load_ff6=load_ff6_daily,
         load_set_frame={"europe": load_europe_ff6_daily, "india": load_india_daily},

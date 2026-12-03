@@ -387,7 +387,7 @@ class ReportService:
             inputs = await self._with_world_benchmark(inputs, ctx, factor_set)
             inputs = await self._with_reference(inputs, ctx, loaded, now, model)
             inputs = await self._with_us_factors(inputs, ctx, loaded, now, model, factor_set)
-            inputs = await self._with_macro(inputs, ctx)
+            inputs = await self._with_macro(inputs, ctx, factor_set)
             inputs = await self._with_energy(inputs, ctx)
 
             def build() -> FactorReport:
@@ -519,7 +519,7 @@ class ReportService:
             inputs = await self._with_world_benchmark(None, ctx, factor_set)
             inputs = await self._with_reference(inputs, ctx, loaded, now, model)
             inputs = await self._with_us_factors(inputs, ctx, loaded, now, model, factor_set)
-            inputs = await self._with_macro(inputs, ctx)
+            inputs = await self._with_macro(inputs, ctx, factor_set)
             inputs = await self._with_energy(inputs, ctx)
 
             def build() -> FactorReport:
@@ -801,26 +801,43 @@ class ReportService:
         from factordesk.section_hooks.context import SectionInputs
 
         benchmark = await self.runtime.run(loader)
-        europe_loader = self.deps.load_europe_benchmark
-        europe = None if europe_loader is None else await self.runtime.run(europe_loader)
+        europe: WorldBenchmarkInput | None = None
+        india: WorldBenchmarkInput | None = None
+        em: WorldBenchmarkInput | None = None
+        if factor_set == "india":
+            india_loader = self.deps.load_india_benchmark
+            em_loader = self.deps.load_em_benchmark
+            india = None if india_loader is None else await self.runtime.run(india_loader)
+            em = None if em_loader is None else await self.runtime.run(em_loader)
+            if india is not None and ctx.ref != "INR":
+                india = await self.runtime.run(self._benchmark_to_reference, india, ctx, "INR")
+            if em is not None and ctx.ref != "USD":
+                em = await self.runtime.run(self._benchmark_to_reference, em, ctx, "USD")
+        else:
+            europe_loader = self.deps.load_europe_benchmark
+            europe = None if europe_loader is None else await self.runtime.run(europe_loader)
+            if europe is not None and ctx.ref != "USD":
+                europe = await self.runtime.run(self._benchmark_to_reference, europe, ctx, "USD")
         if ctx.ref != "USD":
-            benchmark = await self.runtime.run(self._benchmark_to_reference, benchmark, ctx)
-            if europe is not None:
-                europe = await self.runtime.run(self._benchmark_to_reference, europe, ctx)
+            benchmark = await self.runtime.run(self._benchmark_to_reference, benchmark, ctx, "USD")
         return dataclasses.replace(
-            inputs or SectionInputs(), world_benchmark=benchmark, europe_benchmark=europe
+            inputs or SectionInputs(),
+            world_benchmark=benchmark,
+            europe_benchmark=europe,
+            india_benchmark=india,
+            em_benchmark=em,
         )
 
     @staticmethod
     def _benchmark_to_reference(
-        bench: WorldBenchmarkInput, ctx: CurrencyContext
+        bench: WorldBenchmarkInput, ctx: CurrencyContext, source_currency: str = "USD"
     ) -> WorldBenchmarkInput:
-        """A US-dollar benchmark history in the reference currency (blocking)."""
+        """A benchmark history converted from ``source_currency`` to the reference currency."""
         import dataclasses
 
-        if bench.history is None:
+        if bench.history is None or source_currency == ctx.ref:
             return bench
-        history, dropped = convert_history(bench.history, lambda d: ctx.prices("USD", d))
+        history, dropped = convert_history(bench.history, lambda d: ctx.prices(source_currency, d))
         _note_left_out(ctx, "benchmark", bench.history, history, dropped)
         return dataclasses.replace(bench, history=history)
 
@@ -883,17 +900,26 @@ class ReportService:
         return dataclasses.replace(inputs or SectionInputs(), us_factors=us)
 
     async def _with_macro(
-        self, inputs: SectionInputs | None, ctx: CurrencyContext
+        self,
+        inputs: SectionInputs | None,
+        ctx: CurrencyContext,
+        factor_set: FactorSet = DEFAULT_FACTOR_SET,
     ) -> SectionInputs | None:
-        """``inputs`` plus the macro section's funds and dollar index (None: not wired). In the
-        EUR view the section converts its legs (``_with_reference``)."""
-        loader = self.deps.load_macro
-        if loader is None:
-            return inputs
+        """``inputs`` plus the macro section's funds and dollar/India legs (None: not wired). In
+        the EUR view the section converts its legs (``_with_reference``)."""
         import dataclasses
 
         from factordesk.section_hooks.context import SectionInputs
 
+        if factor_set == "india":
+            india_loader = self.deps.load_india_macro
+            if india_loader is None:
+                return inputs
+            india_macro = await self.runtime.run(india_loader)
+            return dataclasses.replace(inputs or SectionInputs(), india_macro=india_macro)
+        loader = self.deps.load_macro
+        if loader is None:
+            return inputs
         macro = await self.runtime.run(loader)
         return dataclasses.replace(inputs or SectionInputs(), macro=macro)
 

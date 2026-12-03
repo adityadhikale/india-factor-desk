@@ -32,6 +32,16 @@
       "currency": "USD"
     },
     {
+      "id": "cash_inr",
+      "asset_class": "Cash",
+      "sub_asset_class": "INR Cash",
+      "proxy": "LIQUIDBEES.NS",
+      "proxy_kind": "etf",
+      "note": "Nippon India ETF Liquid BeES (INR overnight/liquid cash proxy)",
+      "first_date": "2003-07-08",
+      "currency": "INR"
+    },
+    {
       "id": "fi_eur_gov",
       "asset_class": "Fixed Income",
       "sub_asset_class": "European Government Bonds",
@@ -273,6 +283,46 @@
       "currency": "USD"
     },
     {
+      "id": "eq_india_large",
+      "asset_class": "Equities",
+      "sub_asset_class": "Equity India - Large Cap",
+      "proxy": "NIFTYBEES.NS",
+      "proxy_kind": "etf",
+      "note": "Nippon India ETF Nifty 50 BeES",
+      "first_date": "2002-01-08",
+      "currency": "INR"
+    },
+    {
+      "id": "eq_india_next50",
+      "asset_class": "Equities",
+      "sub_asset_class": "Equity India - Next 50",
+      "proxy": "JUNIORBEES.NS",
+      "proxy_kind": "etf",
+      "note": "Nippon India ETF Nifty Next 50 Junior BeES",
+      "first_date": "2003-02-21",
+      "currency": "INR"
+    },
+    {
+      "id": "eq_india_bank",
+      "asset_class": "Equities",
+      "sub_asset_class": "Equity India - Banking",
+      "proxy": "BANKBEES.NS",
+      "proxy_kind": "etf",
+      "note": "Nippon India ETF Nifty Bank BeES",
+      "first_date": "2004-05-27",
+      "currency": "INR"
+    },
+    {
+      "id": "eq_india_nasdaq",
+      "asset_class": "Equities",
+      "sub_asset_class": "Equity India - US Nasdaq 100 (INR)",
+      "proxy": "MON100.NS",
+      "proxy_kind": "etf",
+      "note": "Motilal Oswal Nasdaq 100 ETF (INR-quoted)",
+      "first_date": "2011-03-29",
+      "currency": "INR"
+    },
+    {
       "id": "alt_pe",
       "asset_class": "Alternatives",
       "sub_asset_class": "Private Equity",
@@ -401,6 +451,16 @@
       "note": "gold bullion",
       "first_date": "2004-11-18",
       "currency": "USD"
+    },
+    {
+      "id": "com_gold_inr",
+      "asset_class": "Commodities",
+      "sub_asset_class": "Gold (India INR)",
+      "proxy": "GOLDBEES.NS",
+      "proxy_kind": "etf",
+      "note": "Nippon India ETF Gold BeES (INR-quoted)",
+      "first_date": "2007-03-19",
+      "currency": "INR"
     },
     {
       "id": "com_silver",

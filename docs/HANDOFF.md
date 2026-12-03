@@ -4,7 +4,7 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-02, after Phase 6.
+Last updated: 2026-12-03, after Phase 7.
 
 ---
 
@@ -27,13 +27,15 @@ Decisions already made by the owner (do not reopen):
 
 ## 2. Repository state
 
-- Path: `A:\CREST\Stock Factor\factordesk` (Windows 11).
-- Branch: **`feature/india-factor-set`** (from `main`). Nothing pushed yet.
-- Commits on the branch:
-  - `c804617` Phase 0: India factor set groundwork
-  - `0d3ae77` Phase 0: record frontend baseline on Node 26.12.1
-  - `f4b9605` Phase 1: factor-set registry and k-generic factor contract
-- Working tree clean at handoff.
+- Path: `a:\CREST\Stock Factor\india-factor-desk` (Windows 11).
+- Branch: **`feature/india-factor-set`** at `207c2bf` (synced with `origin/main` at `8817021`).
+- Recent Phase 6 commits on `feature/india-factor-set`:
+  - `901dc52` Phase 6: India frontend, CREST branding, INR/Carhart defaults, and AMFI search
+  - `c6cefb9` Phase 6: minimal 80% white and dark blue theme with Plus Jakarta Sans
+  - `e461793` Phase 6: enlarge CREST logo, tighten UI font scale, and fix Factor set wrapping
+  - `8dc6576` Phase 6: minimal CREST landing page with quick-pick examples
+  - `e9d69df` Phase 6: add top navigation bar, Cancel button, and light-only theme
+  - `207c2bf` Fix overflow-y on .topbar-nav and light-only check in controlsStyle.test.ts
 
 ## 3. Owner rules for working in this repo
 
@@ -92,7 +94,7 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 | 4 | Wire `india` through pipeline, API, CLI (+ items moved from Phase 1) | **Done** |
 | 5 | AMFI mutual-fund NAVs | **Done** |
 | 6 | Frontend | **Done** |
-| 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | **Next** |
+| 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | **Done** |
 | 8 | Own factor construction / nowcast | Pending |
 | 9 | Docs, packaging, CI | Pending |
 
@@ -169,6 +171,14 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 - API: `GET /api/funds?q=` in `routes_factors.py`, `MF:<scheme_code>` in `errors.py`, `deps.py`,
   `service.py` (report, ranges, html, stream); OpenAPI and TS types regenerated.
 - Tests: `backend/factordesk/tests/fixtures/amfi_excerpt.py` and `test_amfi.py` (6 offline + 1 live).
+
+### What Phase 7 built
+
+- `data/asset_class_library.json`: added 6 INR proxies (`LIQUIDBEES.NS`, `NIFTYBEES.NS`, `JUNIORBEES.NS`, `BANKBEES.NS`, `MON100.NS`, `GOLDBEES.NS`) with `currency: "INR"`.
+- `data/prices.py` & `data/audit.py`: `is_indian_ticker`, exchange-aware `latest_completed_session` (`Asia/Kolkata` for `.NS`/`.BO`/Indian indices), and `nse` trading calendar excluding fixed Indian holidays (`calendar_for_ticker`).
+- `analytics/world_beta.py`, `report/sections/world_beta.py`, `section_hooks/world_beta.py`, `WorldBetaBody.tsx`: added Nifty 50 (`^NSEI`, price index) and MSCI EM (`EEM`) blocks to `WorldBetaSection` for India reports.
+- `data/fred.py`, `analytics/macro.py`, `report/sections/macro.py`, `section_hooks/macro.py`: added India macro panel (`GOLDBEES.NS`, Brent `DCOILBRENTEU`, `DEXINUS`, and monthly 10Y G-Sec `INDIRLTLT01STM`).
+- `tests/test_india_extras.py`, `test_audit.py`, `test_prices_incremental.py`, `test_portfolio_models.py`; OpenAPI and TS types regenerated.
 
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 

@@ -29,7 +29,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from factordesk.report.base import FrozenModel, SectionModel, SectionSpec, Status
 
@@ -171,6 +171,16 @@ class WorldBetaSection(SectionModel):
         "Europe), with its own status and reason; null when it was not computed. The section "
         "status is that of the ACWI fields above, so a failed Europe block never changes it.",
     )
+    india: ProxyBeta | None = Field(
+        default=None,
+        description="Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) "
+        "for India reports; null when not computed.",
+    )
+    em: ProxyBeta | None = Field(
+        default=None,
+        description="Quick beta against the MSCI EM proxy (EEM) for India reports; null when not "
+        "computed.",
+    )
     labels: list[WorldBetaLabel]
 
     @model_validator(mode="after")
@@ -192,6 +202,14 @@ class WorldBetaSection(SectionModel):
         ):
             raise ValueError("acwi_first_date is after acwi_last_date")
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_regional(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data: dict[str, object] = handler(self)
+        for key in ("india", "em"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
 
 
 WORLD_BETA_SECTION = SectionSpec(

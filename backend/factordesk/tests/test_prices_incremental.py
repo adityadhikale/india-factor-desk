@@ -322,6 +322,15 @@ def test_latest_completed_session_skips_weekends() -> None:
     assert latest_completed_session(monday) == date(2026, 3, 6)
 
 
+def test_latest_completed_session_is_exchange_aware() -> None:
+    # At 20:00 UTC on Tuesday 2026-03-10, it is 16:00 Tue in New York, 01:30 Wed in Kolkata.
+    utc_evening = datetime(2026, 3, 10, 20, 0, tzinfo=UTC)
+    assert latest_completed_session(utc_evening, "AAPL") == date(2026, 3, 9)
+    assert latest_completed_session(utc_evening, "RELIANCE.NS") == date(2026, 3, 10)
+    assert latest_completed_session(utc_evening, "500325.BO") == date(2026, 3, 10)
+    assert latest_completed_session(utc_evening, "^NSEI") == date(2026, 3, 10)
+
+
 def test_merge_keeps_fresh_rows_on_a_repeated_date() -> None:
     idx = pd.to_datetime(["2026-03-02", "2026-03-03", "2026-03-04"])
     old = pd.DataFrame({"close": [1.0, 2.0, 3.0], "adj_close": [1.0, 2.0, 3.0]}, index=idx)

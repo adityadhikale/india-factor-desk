@@ -159,6 +159,16 @@ class SeriesInput:
 
 
 @dataclass(frozen=True)
+class IndiaMacroInput:
+    """India macro legs: gold ETF (INR), Brent crude (FRED), INR/USD (FRED), 10Y G-Sec (FRED)."""
+
+    gold: WorldBenchmarkInput
+    brent: DollarInput
+    inr_usd: DollarInput
+    gsec: DollarInput
+
+
+@dataclass(frozen=True)
 class EnergyInput:
     """The data of the energy section: Brent and Henry Hub spot prices and the KRBN history.
 
@@ -214,11 +224,17 @@ class SectionInputs:
     europe_benchmark: WorldBenchmarkInput | None = None
     """IEUR prices for the Europe block of the world beta; ``None``: not fetched, the block is
     null. Owned by the world-beta feature."""
+    india_benchmark: WorldBenchmarkInput | None = None
+    """Nifty 50 prices for the India block of the world beta; ``None``: not fetched."""
+    em_benchmark: WorldBenchmarkInput | None = None
+    """MSCI EM (EEM) prices for the EM block of the world beta; ``None``: not fetched."""
     portfolio_backtest: PortfolioBacktestInput | None = None
     """The backtest summary of a portfolio subject; ``None`` for every other subject."""
     macro: MacroInput | None = None
     """Fund prices and the dollar index of the macro section; ``None``: not fetched, the section
     does not run. Owned by the macro feature."""
+    india_macro: IndiaMacroInput | None = None
+    """India macro legs (10Y G-Sec, INR/USD, Brent, Gold); ``None``: not fetched."""
     energy: EnergyInput | None = None
     """Brent, Henry Hub and KRBN of the energy section; ``None``: not fetched, the section does
     not run. Owned by the energy feature."""

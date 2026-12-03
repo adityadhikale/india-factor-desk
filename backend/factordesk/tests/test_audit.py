@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from factordesk.analytics.sample import build_sample
-from factordesk.data.audit import AuditReport, audit_prices
+from factordesk.data.audit import AuditReport, audit_prices, calendar_for_ticker
 from factordesk.data.prices import PriceHistory
 from factordesk.tests.fixtures.dgp import FETCHED_AT, factor_frame, rng_for
 
@@ -418,3 +418,25 @@ def test_invalid_frames() -> None:
     assert not report.ok and "missing_columns" in codes(report, "error")
     no_dt = pd.DataFrame({"close": [1.0, 2.0], "adj_close": [1.0, 2.0]})
     assert not audit_prices(no_dt).ok
+
+
+def test_nse_calendar_excludes_fixed_indian_holidays() -> None:
+    assert calendar_for_ticker("RELIANCE.NS") == "nse"
+    assert calendar_for_ticker("500325.BO") == "nse"
+    assert calendar_for_ticker("^NSEI") == "nse"
+    assert calendar_for_ticker("AAPL") == "default"
+    # 2024-01-22..2024-01-31 (8 bdays) missing Republic Day (2024-01-26):
+    # 1/8 = 12.5% > 10% warns under "default" but is clean under "nse".
+    bdays = pd.bdate_range("2024-01-22", "2024-01-31")
+    bdays_no_rep = bdays[bdays != pd.Timestamp("2024-01-26")]
+    frame = pd.DataFrame(
+        {
+            "close": np.linspace(100.0, 106.0, len(bdays_no_rep)),
+            "adj_close": np.linspace(100.0, 106.0, len(bdays_no_rep)),
+            "dividends": np.zeros(len(bdays_no_rep)),
+            "splits": np.zeros(len(bdays_no_rep)),
+        },
+        index=bdays_no_rep,
+    )
+    assert "gaps_fraction" in codes(audit_prices(frame, calendar="default"), "warn")
+    assert "gaps_fraction" not in codes(audit_prices(frame, calendar="nse"), "warn")

@@ -40,6 +40,10 @@ BRENT_SERIES = "DCOILBRENTEU"
 """FRED id of the Brent crude oil spot price (US dollars a barrel, EIA)."""
 HENRY_HUB_SERIES = "DHHNGSP"
 """FRED id of the Henry Hub natural gas spot price (US dollars per million BTU, EIA)."""
+INR_USD_SERIES = "DEXINUS"
+"""FRED id of the Indian rupees to one US dollar spot exchange rate."""
+INDIA_GSEC_SERIES = "INDIRLTLT01STM"
+"""FRED id of the India 10-year government bond yield (monthly, percent)."""
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
 TIMEOUT_S = 8.0
 ATTEMPTS = 2

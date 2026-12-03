@@ -300,6 +300,13 @@ the set"), and `HookSpec` factor-set dimension.
 - NSE trading calendar for the audit (`audit.py:454` uses Mon-Fri) and `prices.latest_completed_session`
   (New York only) made exchange-aware.
 
+**Phase 7 done (2026-12-03).** What landed:
+- `data/asset_class_library.json`: added 6 INR proxies (`LIQUIDBEES.NS`, `NIFTYBEES.NS`, `JUNIORBEES.NS`, `BANKBEES.NS`, `MON100.NS`, `GOLDBEES.NS`) with `currency: "INR"`.
+- `data/prices.py` & `data/audit.py`: added `is_indian_ticker`, `Asia/Kolkata` timezone in `latest_completed_session`, and `nse` trading calendar excluding fixed Indian holidays (`calendar_for_ticker`, wired in `pipeline.py` and `section_hooks/world_beta.py`).
+- Indian world beta: added `NIFTY50_TICKER` (`^NSEI`, price index) and `EM_TICKER` (`EEM`) to `analytics/world_beta.py`, `WorldBetaSection.{india,em}`, `section_hooks/world_beta.py`, `api/{deps,service}.py`, and `WorldBetaBody.tsx`.
+- Indian macro panel: added `INDIA_GSEC_SERIES` (`INDIRLTLT01STM`) and `INR_USD_SERIES` (`DEXINUS`) in `data/fred.py`, `MacroCode` expansion in `report/sections/macro.py`, `build_india_design`/`run_india_macro` in `analytics/macro.py`, `IndiaMacroInput` and `_build_india_macro` in `section_hooks/macro.py`, and `load_india_macro` in `api/{deps,service}.py`.
+- Regenerated `openapi.json` and `types.gen.ts`; added `tests/test_india_extras.py`.
+
 ## Phase 8: Own factor construction (later, separate workstream)
 - Build Indian SMB/HML/WML (and optionally RMW/CMA for an Indian FF5) from a stock universe with a
   fundamentals vendor (Prowess / Ace Equity / similar); validate against IIMA (correlation > 0.9 on the

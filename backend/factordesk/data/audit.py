@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from factordesk.data.prices import is_indian_ticker
+
 Severity = Literal["info", "warn", "error"]
 
 # --- Constants of M1.4 (fixed, M15) ---
@@ -63,6 +65,33 @@ MAX_GAP_BDAYS = 7
 """A2: longest tolerated run of consecutive missing business days (9/11 closure was 4; D25)."""
 STALE_RUN_LEN = 5
 """A3: identical consecutive closes that count as a stale run."""
+
+TradingCalendar = Literal["default", "nse"]
+NSE_FIXED_HOLIDAYS: tuple[tuple[int, int], ...] = (
+    (1, 26),  # Republic Day
+    (5, 1),  # Maharashtra Day
+    (8, 15),  # Independence Day
+    (10, 2),  # Mahatma Gandhi Jayanti
+    (12, 25),  # Christmas
+)
+
+
+def calendar_for_ticker(ticker: str | None) -> TradingCalendar:
+    """Select the trading calendar for ``ticker`` (``"nse"`` or ``"default"``)."""
+    return "nse" if is_indian_ticker(ticker) else "default"
+
+
+def _expected_business_days(
+    start: pd.Timestamp, end: pd.Timestamp, calendar: TradingCalendar
+) -> pd.DatetimeIndex:
+    bdays = pd.bdate_range(start, end)
+    if calendar == "nse" and len(bdays):
+        holiday = np.zeros(len(bdays), dtype=bool)
+        for month, day in NSE_FIXED_HOLIDAYS:
+            holiday |= (bdays.month == month) & (bdays.day == day)
+        bdays = bdays[~holiday]
+    return bdays
+
 
 DIV = "div"
 DIV_CG = "div+cg"
@@ -451,11 +480,13 @@ def _check_large_returns(r: _Ratios) -> list[AuditFinding]:
     ]
 
 
-def _check_gaps(work: pd.DataFrame) -> list[AuditFinding]:
+def _check_gaps(work: pd.DataFrame, *, calendar: TradingCalendar = "default") -> list[AuditFinding]:
     """A2 as decided in D25: long runs of missing business days, or many missing days."""
     if len(work) < 2:
         return []
-    bdays = pd.bdate_range(work.index[0], work.index[-1])
+    bdays = _expected_business_days(work.index[0], work.index[-1], calendar)
+    if len(bdays) == 0:
+        return []
     present = bdays.isin(work.index)
     n_missing = int((~present).sum())
     findings: list[AuditFinding] = []
@@ -559,7 +590,12 @@ def _check_splits(r: _Ratios) -> list[AuditFinding]:
     return findings
 
 
-def audit_prices(frame: pd.DataFrame, *, duplicate_dates: Sequence[date] = ()) -> AuditReport:
+def audit_prices(
+    frame: pd.DataFrame,
+    *,
+    duplicate_dates: Sequence[date] = (),
+    calendar: TradingCalendar = "default",
+) -> AuditReport:
     """Audit a canonical price frame (M1.4). Findings only: nothing is repaired or dropped.
 
     ``duplicate_dates`` are dates the price source delivered more than once and that ingestion
@@ -587,7 +623,7 @@ def audit_prices(frame: pd.DataFrame, *, duplicate_dates: Sequence[date] = ()) -
     work = _clean_copy(frame)
     ratios = _ratios(work)
     findings += _check_prices(work)  # A1 values
-    findings += _check_gaps(work)  # A2
+    findings += _check_gaps(work, calendar=calendar)  # A2
     findings += _check_stale(work)  # A3
     findings += _check_large_returns(ratios)  # A4
     findings += _check_splits(ratios)  # A5, A5b
