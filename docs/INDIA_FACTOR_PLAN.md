@@ -342,7 +342,8 @@ and the alpha strip stop at the IIMA last date).
 - Known limits: today's constituent list (survivorship in the calibration history), market cap =
   adjusted close x today's shares, HML has no book-value source. FRED's CSV endpoint hangs for the
   project's `httpx` client (curl with the same agent works), which also affects the Phase 7 macro
-  panel; the robust fix is FRED's keyed API (`api.stlouisfed.org`, key in `.env`).
+  panel. Fixed afterwards: `fred.py` uses the keyed API (`api.stlouisfed.org`) when `FRED_API_KEY` is
+  set, else the CSV endpoint.
 
 ## Phase 9: Docs, packaging, CI
 - README: India coverage, IIMA citation, data lag, INR, AMFI usage, licence caveat.

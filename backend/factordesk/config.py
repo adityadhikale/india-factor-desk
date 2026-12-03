@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     alpaca_data_feed: str = "iex"
     data_dir: Path = Path("data")
     iima_release: str | None = None
+    fred_api_key: str = ""
+    """FRED API key (free, https://fred.stlouisfed.org/docs/api/api_key.html). When set, FRED
+    series come from the keyed API; when empty, from the public CSV endpoint."""
 
     # Multi-ticker price downloads (YFinanceProvider.fetch_many). Yahoo publishes no rate limit,
     # so the defaults are deliberately gentle (wiki/decision-parallel-throttled-price-downloads.md).

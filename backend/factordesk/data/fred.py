@@ -1,9 +1,13 @@
 """FRED series download: the Fed nominal broad dollar index for the macro section (E4), and the
 Brent and Henry Hub spot prices for the energy section.
 
-The public CSV of one series is ``https://fred.stlouisfed.org/graph/fredgraph.csv?id=<SERIES>``:
-a header line ``observation_date,<SERIES>`` (older files say ``DATE``) and one line per day. FRED
-writes a missing value as ``.``; it is read as NaN and never filled. The file is cached per day
+With ``FRED_API_KEY`` set (``config.Settings.fred_api_key``), a series comes from the keyed API
+(``FRED_API_URL``, JSON), which is the documented route for programs; the public CSV endpoint
+(``FRED_URL``) can hang for scripted HTTP clients, so it is only the fallback when no key is set.
+Either way the result is kept as the CSV layout of the public file: a header line
+``observation_date,<SERIES>`` (older files say ``DATE``) and one line per day. FRED writes a missing
+value as ``.``; it is read as NaN and never filled. The key is never written to logs, errors or the
+cache. The file is cached per day
 next to the price cache (``<data_dir>/fred/<SERIES>_<YYYY-MM-DD>.csv``), so one report build per
 day downloads it at most once. When the download fails, the latest cached file of any day is used
 and the result says so; with no cache, ``FredError`` is raised and the caller decides what to do
@@ -25,6 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, cast
 
 import httpx
 import numpy as np
@@ -45,6 +50,7 @@ INR_USD_SERIES = "DEXINUS"
 INDIA_GSEC_SERIES = "INDIRLTLT01STM"
 """FRED id of the India 10-year government bond yield (monthly, percent)."""
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
+FRED_API_URL = "https://api.stlouisfed.org/fred/series/observations"
 TIMEOUT_S = 8.0
 ATTEMPTS = 2
 _USER_AGENT = "factordesk-fred-loader/0.1"
@@ -101,8 +107,60 @@ def parse_fred_csv(text: str, series_id: str) -> pd.Series:
     return series.astype("float64")
 
 
+def observations_to_csv(payload: object, series_id: str) -> str:
+    """The CSV text (public-file layout) of a keyed-API ``series/observations`` JSON answer."""
+    if not isinstance(payload, dict):
+        raise FredError(f"{series_id}: the FRED API answer is not an object")
+    body = cast(dict[str, Any], payload)
+    observations = body.get("observations")
+    if not isinstance(observations, list):
+        message = body.get("error_message")
+        raise FredError(f"{series_id}: the FRED API answered without observations ({message})")
+    lines = [f"observation_date,{series_id}"]
+    for item in cast(list[Any], observations):
+        if not isinstance(item, dict):
+            raise FredError(f"{series_id}: malformed observation in the FRED API answer")
+        row = cast(dict[str, Any], item)
+        day, value = row.get("date"), row.get("value")
+        if not isinstance(day, str) or not isinstance(value, str):
+            raise FredError(f"{series_id}: malformed observation in the FRED API answer")
+        lines.append(f"{day},{value}")
+    return "\n".join(lines) + "\n"
+
+
+def _fetch_api(series_id: str, api_key: str) -> str:
+    """Download through the keyed API; raises ``FredError`` (never naming the key or the URL)."""
+    params = {"series_id": series_id, "api_key": api_key, "file_type": "json"}
+    last = "unknown error"
+    for _ in range(ATTEMPTS):
+        try:
+            with httpx.Client(timeout=TIMEOUT_S, headers={"User-Agent": _USER_AGENT}) as client:
+                resp = client.get(FRED_API_URL, params=params)
+        except httpx.HTTPError as exc:
+            last = f"network error: {type(exc).__name__}"
+            continue
+        if resp.status_code in (400, 401, 403):
+            raise FredError(
+                f"{series_id}: the FRED API refused the request (HTTP {resp.status_code}); "
+                "check FRED_API_KEY and the series id"
+            )
+        if resp.status_code >= 400:
+            last = f"HTTP {resp.status_code}"
+            continue
+        try:
+            payload: object = resp.json()
+        except ValueError as exc:
+            raise FredError(f"{series_id}: the FRED API answer is not JSON") from exc
+        return observations_to_csv(payload, series_id)
+    raise FredError(f"{series_id}: download failed after {ATTEMPTS} attempts ({last})")
+
+
 def _fetch(series_id: str) -> str:
-    """Download the CSV text; raises ``FredError`` after ``ATTEMPTS`` failed tries."""
+    """Download the CSV text (keyed API when ``FRED_API_KEY`` is set, else the public file);
+    raises ``FredError`` after ``ATTEMPTS`` failed tries."""
+    api_key = get_settings().fred_api_key.strip()
+    if api_key:
+        return _fetch_api(series_id, api_key)
     url = FRED_URL.format(series=series_id)
     last = "unknown error"
     for _ in range(ATTEMPTS):

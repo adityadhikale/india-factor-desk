@@ -205,9 +205,12 @@ See `INDIA_FACTOR_PLAN.md` ("Phase 8 done") for the feasibility numbers and deci
 - Fixed in passing: `WorldBetaSection` OpenAPI schema (Phase 7 serializer) and the report header,
   which labelled every non-Europe set "US".
 
-Open issue: FRED's CSV endpoint hangs for the project's `httpx` client (curl works), so `fred.py`
-loads can time out; this blocks a fresh nowcast build and the India macro panel when the FRED cache
-is cold. Recommended fix: FRED's keyed API with `FRED_API_KEY` in `.env`. Not done; owner to decide.
+FRED access (fixed after Phase 8): FRED's public CSV endpoint hangs for the project's `httpx`
+client (curl works). `data/fred.py` now uses FRED's keyed API when `FRED_API_KEY` is set in `.env`
+(free key: https://fred.stlouisfed.org/docs/api/api_key.html) and falls back to the CSV endpoint
+otherwise; the key never reaches logs, errors or the cache (`tests/test_fred_api.py`). **The owner
+must create the key and put it in `.env`**; until then cold FRED loads can still time out. The keyed
+route has not yet been exercised live (no key in this environment).
 
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 
@@ -221,7 +224,8 @@ is cold. Recommended fix: FRED's keyed API with `FRED_API_KEY` in `.env`. Not do
 
 Phases 0–8 are complete. Before writing code in a new session, confirm with the user which to do:
 
-- **FRED access fix** (see the open issue under Phase 8).
+- **Verify FRED live** once `FRED_API_KEY` is in `.env`: `factordesk factors refresh --set
+  india_nowcast` should build without a cached rate file.
 - **Phase 9 (Docs, packaging, CI) & final verification:**
   - Update `README.md` (India coverage, IIMA citation, data lag, INR, AMFI usage, licence caveat)
     and `THIRD_PARTY_NOTICES.md` (IIMA and AMFI data terms). Leave `CITATION.cff` untouched.
