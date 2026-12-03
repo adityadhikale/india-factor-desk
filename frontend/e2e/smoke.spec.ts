@@ -27,7 +27,7 @@ test("dashboard smoke on the fake backend", async ({ page }) => {
   });
 
   // Landing page and a ticker search.
-  await page.goto("/");
+  await page.goto("/?fs=us");
   const ticker = page.getByRole("combobox", { name: "Ticker" });
   await expect(ticker).toBeVisible();
   // No ticker yet: the range controls are disabled, with the reason as visible text.
@@ -161,10 +161,12 @@ test("dashboard smoke on the fake backend", async ({ page }) => {
 
   // Under 900 px the sidebar is a drawer: the menu button opens it, Escape closes it and focus returns.
   const menu = page.getByRole("button", { name: "Menu", exact: true });
-  await expect(page.getByRole("combobox", { name: "Ticker" })).toBeHidden();
+  // The ticker search lives in the top bar now, so the drawer itself is what shows and hides.
+  await expect(page.locator("#sidebar")).toBeHidden();
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("combobox", { name: "Ticker" })).toBeFocused();
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar :focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expect(menu).toBeFocused();
