@@ -20,7 +20,8 @@ import {
 } from "./api/queries";
 import type { FactorReport } from "./api/types";
 import { AnalysedRange } from "./components/controls/AnalysedRange";
-import { ControlsStrip } from "./components/controls/ControlsStrip";
+import { ControlsStrip, TickerSearchField } from "./components/controls/ControlsStrip";
+import { CurrencySwitch } from "./components/controls/CurrencySwitch";
 import { ModeSwitch } from "./components/controls/ModeSwitch";
 import { StatsSwitch } from "./components/controls/StatsSwitch";
 import { Landing, TrackLanding } from "./components/controls/ReportStates";
@@ -225,18 +226,32 @@ function Dashboard() {
       currency={currency}
       factorSet={factorSet}
       topNav={
-        <ModeSwitch
-          horizontal
-          mode={state.mode}
-          onSelect={(mode) => commit({ mode })}
-          currency={currency}
-          onCurrency={setCurrency}
-          factorSet={factorSet}
-          onFactorSet={chooseFactorSet}
-        />
+        <div className="top-controls">
+          {track ? (
+            <span className="top-search" />
+          ) : (
+            <div className="controls top-search">
+              <TickerSearchField
+                state={state}
+                recent={recent}
+                suggestions={suggestions.data?.items ?? []}
+                funds={fundSuggestions.data?.items ?? []}
+                busy={pending}
+                progress={barFraction(view)}
+                onQueryChange={setQuery}
+                onCommit={commit}
+                onCancel={pending ? cancelRun : undefined}
+              />
+            </div>
+          )}
+          <div className="top-right-controls">
+            <CurrencySwitch currency={currency} onSelect={setCurrency} />
+          </div>
+        </div>
       }
       sidebar={
         <>
+          <ModeSwitch mode={state.mode} onSelect={(mode) => commit({ mode })} factorSet={factorSet} onFactorSet={chooseFactorSet} />
           {track ? (
             <>
               <TrackRecordInput
@@ -252,6 +267,7 @@ function Dashboard() {
             </>
           ) : (
             <ControlsStrip
+              search={false}
               state={state}
               recent={recent}
               suggestions={suggestions.data?.items ?? []}

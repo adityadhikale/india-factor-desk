@@ -21,7 +21,7 @@
 .tr-grid i.zero { background: var(--axis); }
 
 .tr-group { position: relative; z-index: 1; }
-.tr-group:hover, .tr-group:focus-within { z-index: 3; }
+@media (hover: hover) and (pointer: fine) { .tr-group:hover, .tr-group:focus-within { z-index: 3; } }
 .tr-group + .tr-group { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .tr-gh { position: relative; background: var(--surface); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); margin-bottom: 2px; }
 .tr-gh b { font-size: var(--fs-sub); font-weight: 600; }
@@ -34,7 +34,7 @@
 
 /* one bar row: focusable, shows its tooltip on hover and on focus */
 .tr-row { position: relative; height: 22px; border-radius: var(--r-inner); }
-.tr-row:hover, .tr-row:focus { z-index: 3; background: var(--soft); }
+@media (hover: hover) and (pointer: fine) { .tr-row:hover, .tr-row:focus { z-index: 3; background: var(--soft); } }
 .tr-track { position: absolute; top: 0; bottom: 0; left: 0; right: var(--tr-end); }
 .tr-bar { position: absolute; top: 7px; height: 8px; min-width: 2px; border-radius: var(--r-mark); background: var(--m); transition: left var(--dur) var(--ease), width var(--dur) var(--ease); }
 .tr-bar.ind { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--surface) 3px 5px); }
@@ -49,7 +49,7 @@
 .tr-tip { display: none; position: absolute; z-index: 4; top: calc(100% + 2px); left: 0; width: max-content; max-width: min(380px, 100%); padding: var(--s-2) var(--s-3); border: 1px solid var(--control-line); border-radius: var(--r-inner); background: var(--surface); color: var(--ink); font-size: var(--fs-cap); font-weight: 400; line-height: 1.35; text-align: left; white-space: normal; pointer-events: none; }
 .tr-tip b { display: block; font-weight: 600; }
 .tr-tip span { display: block; color: var(--ink-2); }
-.tr-row:not([data-esc]):hover .tr-tip, .tr-row:not([data-esc]):focus .tr-tip { display: block; }
+@media (hover: hover) and (pointer: fine) { .tr-row:not([data-esc]):hover .tr-tip, .tr-row:not([data-esc]):focus .tr-tip { display: block; } }
 
 /* the one axis, at the bottom */
 .tr-axis { position: relative; z-index: 1; height: 30px; margin: var(--s-1) var(--tr-end) 0 var(--tr-label); border-top: 1px solid var(--axis); font-size: var(--fs-cap); color: var(--ink-2); }

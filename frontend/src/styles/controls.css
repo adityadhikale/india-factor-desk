@@ -1,11 +1,12 @@
-/* Controls in the navy sidebar (prototype v4a, design J.2 and K), the landing page and the request
-   error. Colours come from tokens.css only.
+/* Controls in the white sidebar and the top bar, the landing page and the request error. Colours
+   come from tokens.css only. Pressable controls scale to 0.97 on press (160 ms, strong ease-out);
+   hover colours are gated to fine pointers.
 
    Control boundaries (WCAG 1.4.11): on the rail, fields are boxes (--rail-field on --rail) and
    the range track is drawn in --rail-track; both are at least 3:1 against --rail. On light
    surfaces, controls use --control-line, at least 3:1 against --surface. */
 
-.controls { display: flex; flex-direction: column; gap: 14px; }
+.controls { display: flex; flex-direction: column; gap: 20px; }
 
 /* ticker search */
 .ctl-ticker { min-width: 0; }
@@ -13,19 +14,27 @@
 .ctl-search .side-label { flex-basis: 100%; }
 .ctl-combo { position: relative; flex: 1; min-width: 0; }
 .controls input[type="text"], .controls input[type="date"] {
-  height: 34px; min-width: 0; padding: 0 10px; border: 1px solid var(--rail-field-line); border-radius: var(--r-control);
+  height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--rail-field-line); border-radius: var(--r-control);
   background: var(--rail-field); color: var(--rail-field-text); font-size: var(--fs-body);
+  box-shadow: var(--shadow-xs); transition: box-shadow var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
+.controls input[type="text"]:focus, .controls input[type="date"]:focus { border-color: var(--rail-cyan); box-shadow: var(--ring); }
 .controls input[type="text"] { width: 100%; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
 .controls input:focus-visible { outline: 2px solid var(--rail-cyan); outline-offset: 2px; }
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px;
   border: 1px solid var(--accent); border-radius: var(--r-control); background: var(--accent); color: var(--on-accent);
-  font-size: var(--fs-body); font-weight: 600; cursor: pointer; white-space: nowrap;
+  font-size: var(--fs-body); font-weight: 600; cursor: pointer; white-space: nowrap; box-shadow: var(--shadow-xs);
+  transition: transform var(--dur-press) var(--ease), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+}
 .controls .btn { background: var(--rail-cyan); border-color: var(--rail-cyan); color: var(--rail); }
-.controls .btn:hover { background: var(--rail-cyan-hover); border-color: var(--rail-cyan-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .controls .btn:hover { background: var(--rail-cyan-hover); border-color: var(--rail-cyan-hover); }
+}
 .controls .btn:focus-visible { outline: 2px solid var(--rail-cyan); outline-offset: 2px; }
 /* Busy "Factor it": it keeps focus (aria-disabled, not disabled); a line along its bottom edge fills as steps finish. */
 .controls .btn[aria-disabled="true"],
@@ -35,38 +44,47 @@
 .btn-prog { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--rail-line); }
 .btn-prog i { display: block; height: 100%; width: var(--p, 0%); background: var(--rail-cyan); transition: width var(--dur) var(--ease); }
 .btn-cancel {
-  display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 12px;
   border: 1px solid var(--control-line); border-radius: var(--r-control); background: var(--surface);
   color: var(--ink); font-size: var(--fs-cap); font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: transform var(--dur-press) var(--ease), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-.btn-cancel:hover { border-color: var(--accent); background: var(--accent-50); color: var(--accent); }
+.btn-cancel:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .btn-cancel:hover { border-color: var(--accent); background: var(--accent-50); color: var(--accent); }
+}
 .btn-cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .btn-prog i { transition: none; } }
 
 .ctl-list {
-  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 220px;
-  margin: 0; padding: var(--s-1) 0; list-style: none; color: var(--ink);
+  position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: 260px;
+  margin: 0; padding: var(--s-1); list-style: none; color: var(--ink);
   background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--r-control);
+  box-shadow: var(--shadow-md);
 }
 .ctl-list[hidden] { display: none; }
-.ctl-opt { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); min-height: 36px; padding: 0 var(--s-3); cursor: pointer; }
-.ctl-opt.on { background: var(--accent-50); box-shadow: inset 2px 0 0 var(--accent); }
+.ctl-opt { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-inner); cursor: pointer; }
+.ctl-opt.on { background: var(--accent-50); color: var(--accent); }
 .ctl-sym { font-weight: 600; letter-spacing: 0.02em; }
 .ctl-note { font-size: var(--fs-cap); color: var(--ink-2); }
-.ctl-err { padding-left: var(--s-2); border-left: 2px solid var(--rail-cyan); font-size: var(--fs-cap); color: var(--rail-text); }
+.ctl-err { padding: 6px 10px; border-left: 2px solid var(--neg); border-radius: 0 var(--r-inner) var(--r-inner) 0; background: var(--neg-50); font-size: var(--fs-cap); color: var(--rail-text); }
 .ctl-ticker .ctl-err { margin-top: var(--s-2); }
 
 /* range: a segmented control on the rail, then From and To side by side */
-.ctl-range { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
-.seg-range { display: flex; padding: 2px; gap: 2px; border: 1px solid var(--rail-track); border-radius: var(--r-control); }
+.ctl-range { display: flex; flex-direction: column; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.seg-range { display: flex; padding: 3px; gap: 2px; border: 1px solid var(--rail-track); border-radius: var(--r-control); background: var(--rail); }
 .seg-opt { position: relative; display: flex; flex: 1 1 auto; }
 .seg-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .seg-opt span {
-  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 28px; padding: 0 6px;
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 28px; padding: 0 8px;
   border-radius: var(--r-inner); font-size: var(--fs-cap); font-weight: 500; color: var(--rail-2); white-space: nowrap;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-press) var(--ease);
 }
-.seg-opt input:not(:disabled):not(:checked):hover + span { background: var(--rail-hover); color: var(--rail-text); }
-.seg-opt input:checked + span { background: var(--rail-cyan); color: var(--rail); font-weight: 600; }
+@media (hover: hover) and (pointer: fine) {
+  .seg-opt input:not(:disabled):not(:checked):hover + span { background: var(--rail-hover); color: var(--rail-text); }
+}
+.seg-opt input:not(:disabled):active + span { transform: scale(0.96); }
+.seg-opt input:checked + span { background: var(--rail-cyan); color: var(--rail); font-weight: 600; box-shadow: var(--shadow-xs); }
 .seg-opt input:focus-visible + span { outline: 2px solid var(--rail-cyan); outline-offset: 1px; }
 .seg-opt.off span { opacity: 0.5; }
 .seg-opt.off input { cursor: not-allowed; }
@@ -105,7 +123,7 @@
   transform: rotate(-45deg); transition: transform 160ms var(--ease); margin-right: 2px;
 }
 .cov-more[open] > summary::before { transform: rotate(45deg); }
-.cov-more > summary:hover { color: var(--rail-cyan-hover); }
+@media (hover: hover) and (pointer: fine) { .cov-more > summary:hover { color: var(--rail-cyan-hover); } }
 .cov-more > summary:focus-visible { outline: 2px solid var(--rail-cyan); outline-offset: 2px; border-radius: var(--r-inner); }
 .cov-full { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-1); }
 
@@ -117,17 +135,82 @@
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
 }
 .linkbtn .icon { width: 16px; height: 16px; }
-.linkbtn:hover { color: var(--rail-text); }
+@media (hover: hover) and (pointer: fine) { .linkbtn:hover { color: var(--rail-text); } }
 .linkbtn:disabled { color: var(--rail-2); cursor: default; }
 .linkbtn:focus-visible { outline: 2px solid var(--rail-cyan); outline-offset: 2px; }
 .ctl-msg { color: var(--rail-text); }
 
-/* landing */
-.landing { display: flex; flex-direction: column; gap: var(--s-4); max-width: var(--canvas-max); padding: 40px var(--page-x); }
+/* landing: a hero, the example picks, recent tickers and three short cards. The three blocks enter
+   once on load, 0 / 60 / 110 ms apart (opacity and a 6 px rise); nothing moves after that. */
+.landing { display: flex; flex-direction: column; max-width: var(--canvas-max); padding: 40px var(--page-x); }
+.landing-inner { display: flex; flex-direction: column; gap: 40px; width: 100%; max-width: 920px; margin: 0 auto; padding-top: 24px; }
 .landing h1 { font-size: var(--fs-title); line-height: 1.2; }
+.hero { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; width: fit-content; min-height: 28px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--r-round); background: var(--surface); box-shadow: var(--shadow-xs);
+  color: var(--accent); font-size: var(--fs-cap); font-weight: 600; letter-spacing: 0.04em;
+}
+.eyebrow .dot { width: 6px; height: 6px; border-radius: var(--r-round); background: var(--accent); flex: none; }
+.eyebrow .sep { color: var(--mark-ns); }
+.hero h1 { max-width: 18ch; font-size: var(--fs-hero); font-weight: 650; line-height: 1.08; letter-spacing: -0.03em; color: var(--ink); }
+.hero h1 .accent { color: var(--accent); }
+.hero .lead { max-width: 56ch; font-size: 16px; line-height: 1.6; color: var(--ink-2); }
+
+.eyebrow-title { margin-bottom: 12px; font-size: var(--fs-cap); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.qp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.qp {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 64px;
+  padding: 12px 40px 12px 14px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface);
+  box-shadow: var(--shadow-xs); color: var(--ink); text-align: left; cursor: pointer;
+  transition: transform var(--dur-press) var(--ease), border-color var(--dur-fast) ease, box-shadow var(--dur) ease;
+}
+.qp-sym { font-size: var(--fs-sub); font-weight: 700; letter-spacing: 0.01em; }
+.qp-label { font-size: var(--fs-cap); color: var(--ink-2); }
+.qp-arrow { position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; color: var(--ink-3); transition: transform var(--dur) var(--ease), color var(--dur-fast) ease; }
+.qp:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) {
+  .qp:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+  .qp:hover .qp-arrow { color: var(--accent); transform: translate(2px, -2px); }
+}
+
 .landing-recent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); color: var(--ink-2); font-size: var(--fs-cap); }
-.landing button.chip { border-color: var(--control-line); cursor: pointer; font: inherit; font-size: var(--fs-cap); font-weight: 600; color: var(--ink); }
-.landing button.chip:hover { background: var(--soft); }
+.landing-recent > span { margin-right: 4px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.landing button.chip {
+  border-color: var(--control-line); border-radius: var(--r-round); cursor: pointer; font: inherit; font-size: var(--fs-cap); font-weight: 600; color: var(--ink);
+  transition: transform var(--dur-press) var(--ease), background-color var(--dur-fast) ease;
+}
+.landing button.chip:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .landing button.chip:hover { background: var(--accent-50); } }
+
+.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 8px; border-top: 1px solid var(--line); padding-top: 32px; }
+.feature { display: flex; flex-direction: column; gap: 8px; }
+.feature-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: var(--r-control); background: var(--accent-50); color: var(--accent); }
+.feature-icon svg { width: 16px; height: 16px; }
+.feature h2 { font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.feature p { max-width: 36ch; font-size: var(--fs-body); line-height: 1.6; color: var(--ink-2); }
+
+@keyframes land-in { from { opacity: 0; transform: translateY(6px); } }
+.landing-inner > * { animation: land-in 320ms var(--ease) both; }
+.landing-inner > :nth-child(2) { animation-delay: 60ms; }
+.landing-inner > :nth-child(n + 3) { animation-delay: 110ms; }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes land-fade { from { opacity: 0; } }
+  .landing-inner > * { animation: land-fade 200ms ease both; }
+}
+@media (max-width: 719px) {
+  .landing { padding: 24px var(--page-x); }
+  .landing-inner { gap: 32px; padding-top: 8px; }
+  .features { grid-template-columns: 1fr; gap: 24px; }
+  .qp-grid { grid-template-columns: 1fr 1fr; }
+  .qp { min-height: 60px; padding-right: 32px; }
+}
+@media (max-width: 340px) { .qp-grid { grid-template-columns: 1fr; } }
+
+/* the track-record landing: the same hero type, no picks */
+.landing-plain { gap: 12px; }
+.landing-plain h1 { font-size: var(--fs-display); font-weight: 650; letter-spacing: -0.025em; }
+.landing-plain .coverage { max-width: 70ch; font-size: var(--fs-sub); line-height: 1.6; }
 
 /* request error: the notice style with a square glyph */
 .req-error { display: flex; flex-direction: column; gap: var(--gap); max-width: var(--canvas-max); padding: 20px var(--page-x) 40px; }
@@ -151,7 +234,8 @@
   font-size: var(--fs-cap); text-align: center; overflow-wrap: anywhere; cursor: pointer;
 }
 .ctl-drop input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.ctl-drop:hover, .ctl-drop.over { border-color: var(--rail-cyan); background: var(--rail-hover); color: var(--rail-text); }
+.ctl-drop.over { border-color: var(--rail-cyan); background: var(--rail-hover); color: var(--rail-text); }
+@media (hover: hover) and (pointer: fine) { .ctl-drop:hover { border-color: var(--rail-cyan); background: var(--rail-hover); color: var(--rail-text); } }
 .ctl-drop.chosen { border-style: solid; color: var(--rail-text); }
 .ctl-drop:focus-within { outline: 2px solid var(--rail-cyan); outline-offset: 2px; }
 .ctl-name { display: flex; flex-direction: column; gap: 8px; }
@@ -164,6 +248,9 @@
 .ccy-seg .seg-opt span { min-width: 48px; }
 /* the note is in the label tooltip (title); the dotted underline is the hint */
 .side-label.has-tip { text-decoration: underline dotted var(--rail-2); text-underline-offset: 3px; cursor: help; white-space: nowrap; }
-.side-group .fs-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: var(--s-2); }
+/* in the sidebar the label sits above the four options, which share the rail's width */
+.side-group .fs-row { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: var(--s-3); }
 .fs-seg { flex: none; }
-.fs-seg .seg-opt span { min-width: 50px; }
+.side-group .fs-seg .seg-opt { flex: 1; }
+.side-group .fs-seg .seg-opt span { min-width: 0; width: 100%; }
+.top-right-controls .fs-seg .seg-opt span { min-width: 50px; }
