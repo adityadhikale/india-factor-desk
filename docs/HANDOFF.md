@@ -28,14 +28,15 @@ Decisions already made by the owner (do not reopen):
 ## 2. Repository state
 
 - Path: `a:\CREST\Stock Factor\india-factor-desk` (Windows 11).
-- Branch: **`feature/india-factor-set`** at `207c2bf` (synced with `origin/main` at `8817021`).
-- Recent Phase 6 commits on `feature/india-factor-set`:
+- Branch: **`feature/india-factor-set`** at `b74d627` (synced with `origin/main` at `8817021`; not pushed).
+- Recent commits on `feature/india-factor-set`:
   - `901dc52` Phase 6: India frontend, CREST branding, INR/Carhart defaults, and AMFI search
   - `c6cefb9` Phase 6: minimal 80% white and dark blue theme with Plus Jakarta Sans
   - `e461793` Phase 6: enlarge CREST logo, tighten UI font scale, and fix Factor set wrapping
   - `8dc6576` Phase 6: minimal CREST landing page with quick-pick examples
   - `e9d69df` Phase 6: add top navigation bar, Cancel button, and light-only theme
   - `207c2bf` Fix overflow-y on .topbar-nav and light-only check in controlsStyle.test.ts
+  - `b74d627` Phase 7: India ETFs, Nifty/EM world beta, India macro panel, and NSE calendar
 
 ## 3. Owner rules for working in this repo
 
@@ -50,8 +51,9 @@ Decisions already made by the owner (do not reopen):
 
 ## 4. Environment and commands
 
-- Python via **uv 0.13.10**, installed with `pip install --user uv`. It is **not on PATH**: call it as
-  `python -m uv ...`. Python deps: `python -m uv sync --locked`.
+- Python environment: `.venv\Scripts\python.exe` (or `python -m uv ...` where `uv` is installed).
+  When invoking `.venv\Scripts\python.exe` directly for `pytest` or `openapi_dump`, set
+  `PYTHONPATH=backend` so subprocess tests (`test_cli.py`) import `factordesk`.
 - **Node v26.12.1 / npm 12.1.0** at `C:\Program Files\nodejs`. In Git Bash prefix
   `export PATH="/c/Program Files/nodejs:$PATH"` if an old Node is found first.
 - Line endings: `.gitattributes` forces LF. Editors/scripts writing CRLF on Windows are fine (git
@@ -60,28 +62,30 @@ Decisions already made by the owner (do not reopen):
 Checks (all must pass before a commit):
 
 ```powershell
-python -m uv run ruff check backend
-python -m uv run ruff format --check backend
-python -m uv run pyright
-python -m uv run pytest -q -p no:cacheprovider
+.venv\Scripts\python.exe -m ruff check backend
+.venv\Scripts\python.exe -m ruff format --check backend
+.venv\Scripts\python.exe -m pyright
+$env:PYTHONPATH = "backend"; .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
 ```
 
 Frontend (from `frontend/`):
 
 ```powershell
-npm run typecheck; npm run lint; npm run test; npm run build
+npm run typecheck; npm run lint; npx vitest run --maxWorkers=2; npm run build
 ```
 
 **Whenever a pydantic model / API Literal changes**, regenerate and commit the API types, or the test
 `test_api_basic.py::test_openapi_is_current` and CI fail:
 
 ```powershell
-python -m uv run python -m factordesk.api.openapi_dump frontend/src/api/openapi.json
+$env:PYTHONPATH = "backend"; .venv\Scripts\python.exe -m factordesk.api.openapi_dump frontend/src/api/openapi.json
 cd frontend; npm run gen:types
 ```
 
-Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 min); frontend
-**1120 passed**; ruff, pyright strict, eslint, tsc clean. Live tests: `pytest -m live`.
+Latest verified state (Phase 7): `ruff check`, `ruff format --check` (195 files), `pyright` strict
+(0 errors), frontend `typecheck` / `lint` / `build` / `vitest` (74 files, 1084 passed), and
+targeted backend tests (`test_ticker_golden`, `test_ff6_report`, `test_cli`, `test_india_extras`:
+85 passed) all green. Live tests (`pytest -m live`) and Playwright E2E were not re-run in Phase 7.
 
 ## 5. Phase status
 
@@ -188,57 +192,25 @@ Baselines at handoff: backend **1732 passed** (229 live/slow deselected, ~7.5 mi
 (`section_hooks/registry.py`: `FF5_ONLY` → "base model of the set") and a factor-set dimension on
 `HookSpec`, `section_hooks/context.py: FACTOR_MODELS`.
 
-## 6. Next task: Phase 2, IIMA factor loader
+## 6. Next options (Phase 8 or Phase 9)
 
-Create **`backend/factordesk/data/iima.py`**, modelled on `backend/factordesk/data/french.py`
-(read it first: pure parser, cached loader with injected clock / HTTP fetcher / data dir, atomic
-parquet + json cache, 12 h retry gate, serve cache on failed refresh). Nothing in the API uses it
-yet; that is Phase 4.
+Phases 0–7 are complete. Before writing code in a new session, confirm with the user which
+workstream to tackle next:
 
-### IIMA file facts (pinned from release `2025-12`, see plan doc "Phase 0 findings")
-
-- Index page: `https://faculty.iima.ac.in/iffm/Indian-Fama-French-Momentum/`. It links files as
-  relative `href="DATA/<YYYY-MM>_FourFactors_and_Market_Returns_{Daily,Monthly,Yearly}_SurvivorshipBiasAdjusted.csv"`.
-  Release prefix changes (Mar/Sep/Dec releases). Discover it by regex over the index page and take
-  the max `YYYY-MM`; allow an override setting `IIMA_RELEASE` in `config.py` (+ placeholder in
-  `.env.example`).
-- Plain CSV, ASCII, no preamble, no zip. Header exactly **`Date,SMB,HML,WML,MF,RF`**.
-- Dates: daily `YYYY-MM-DD` (8,004 rows, 1993-10-01 → 2025-12-31); monthly `YYYY-MM` (387 rows),
-  stamp monthly rows at the **calendar month-end** (consecutive months required).
-- **Weekend rows are real sessions** (33 Saturdays, 7 Sundays). Keep them.
-- Units: **percent → divide by 100**.
-- **`MF` is already the market excess return** → rename to `Mkt-RF` (do NOT subtract RF).
-- **`RF` is the holding-period return since the previous trading date, accruing calendar days**
-  (a Monday row holds ~3 days). Use as published; never rescale by 252.
-- Missing values are the literal `NA` → NaN, never filled. Daily: row 1993-10-01 (all columns) and
-  1994-11-28 (SMB/HML/WML only). Monthly: first month only.
-- **Reconciliation check:** compounding each month's daily rows (skipping NaN) reproduces the
-  monthly file to < 1.1e-15 in every column. Enforce with tolerance ~1e-9 → `FactorDataError`.
-- Bounds: `max_abs_factor = 0.5`; daily `rf_bounds = (0.0, 0.004)`; monthly `rf_bounds = (0.0, 0.02)`.
-  Row floors: daily 7,500; monthly 360. Stale after **150 days** (release cadence ~4 months).
-- Output frame: columns **`Mkt-RF, SMB, HML, RF, Mom`** (decimals, `DatetimeIndex` named `date`,
-  tz-naive, unique, increasing). `attrs`: `factor_set="india"`, `currency="INR"`,
-  `vintage="<YYYY-MM release>"`, `source_url`, `first_date`, `last_date`, download time.
-  This frame must pass `analytics.sample.factor_frame_to_codes` (FF3 layout) unchanged.
-
-### Phase 2 deliverables
-
-1. `data/iima.py`: `IimaDataset` entries (`four_daily`, `four_monthly`), `discover_release(html)`,
-   `parse_iima_csv(raw, dataset)`, `reconcile_daily_monthly(daily, monthly)`,
-   `load_india(frequency, *, refresh=False, now=..., fetch=..., data_dir=...)`, `iima_status()`.
-   Cache under `<data_dir>/factors/iima/`. Errors reuse `FactorDataError` / `FactorDownloadError`
-   from `data/factors.py`.
-2. URLs/constants in one place (`factor_sets.py` already holds the India `source_url`; add the DATA
-   base URL and file-name pattern there or at the top of `iima.py`).
-3. `config.py`: `iima_release: str | None = None`; `.env.example`: `IIMA_RELEASE=` placeholder.
-4. Tests: `backend/factordesk/tests/fixtures/iima_excerpt.py` with **invented values in the real
-   layout** (never commit real IIMA data; see `fixtures/europe_excerpt.py` for the pattern) and
-   `backend/factordesk/tests/test_iima.py` mirroring `tests/test_french_europe.py`: daily and monthly
-   parse, header refusal, percent → decimal, month-end stamps, weekend rows kept, NA handling,
-   release discovery from a fake index page + override, cache / refresh / stale rules with a fake
-   fetcher and clock, reconciliation pass and fail, and that the output builds an India
-   `AnalysisSample` via `align_returns`. One `@pytest.mark.live` test downloads the real files.
-5. Update `docs/INDIA_FACTOR_PLAN.md` (Phase 2 done note) and this handoff; commit `Phase 2: ...`.
+- **Option A — Phase 8 (Own factor construction / nowcast):**
+  IIMA currently stops at `2025-12` (~3 releases/year). Ask the user which data source to use:
+  1. **Proxy-based daily nowcast** using NSE/Yahoo ETFs & indices calibrated on the IIMA overlap
+     (free, no paid vendor needed), or
+  2. **Bottom-up 2×3 Fama-French-Carhart sort** from a local fundamentals/universe export (CMIE
+     Prowess, Ace Equity, or CSV/Parquet).
+  Register the result as a new `FactorSetSpec` (e.g. `india_crest`) in `backend/factordesk/factor_sets.py`
+  and validate correlation > 0.9 against IIMA on the overlap.
+- **Option B — Phase 9 (Docs, packaging, CI) & final verification:**
+  - Update `README.md` (India coverage, IIMA citation, data lag, INR, AMFI usage, licence caveat)
+    and `THIRD_PARTY_NOTICES.md` (IIMA and AMFI data terms). Leave `CITATION.cff` untouched.
+  - Run full offline `pytest -q -p no:cacheprovider` (with `PYTHONPATH=backend`), live smoke tests
+    (`pytest -m live`), Playwright E2E (`frontend/e2e`), and `poe build` packaging.
+  - Ask the user before pushing `feature/india-factor-set` or opening a PR.
 
 ## 7. Key files map
 
