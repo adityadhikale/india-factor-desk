@@ -4,7 +4,8 @@ Written for any AI assistant or developer picking up this work in a fresh sessio
 first, then [`INDIA_FACTOR_PLAN.md`](INDIA_FACTOR_PLAN.md) (the full phased plan) and
 [`../CODING_STANDARDS.md`](../CODING_STANDARDS.md) (non-negotiable rules).
 
-Last updated: 2026-12-03, after Phase 8.
+Last updated: 2026-12-03, after Phase 8, the FRED fix, the README rewrite and the dashboard layout
+change.
 
 ---
 
@@ -29,21 +30,32 @@ Decisions already made by the owner (do not reopen):
 ## 2. Repository state
 
 - Path: `a:\CREST\Stock Factor\india-factor-desk` (Windows 11).
-- Branch: **`feature/india-factor-set`**, Phase 8 committed on top of `bbf3122` (synced with
-  `origin/main` at `8817021`; not pushed).
-- Recent commits on `feature/india-factor-set`:
+- Branch: **`feature/india-factor-set`**, **pushed** to `origin` (head `66c31d7`). **No pull request
+  yet**: the GitHub CLI (`gh`) is not installed on this machine, so the owner opens it from
+  https://github.com/adityadhikale/india-factor-desk/compare/main...feature/india-factor-set
+  (a title and a body following `.github/pull_request_template.md` were drafted in the session).
+- Commits not yet on `main`:
+  - `66c31d7` Redesign the dashboard UI: search in the top bar, toggles in the sidebar
+  - `5a3ecb7` Rewrite README for the India factor sets, nowcast and configuration
+  - `126cbdd` Use FRED's keyed API when FRED_API_KEY is set
+  - `d6858de` Phase 8: India factor nowcast set (IIMA extended by a hybrid proxy nowcast)
+  - `bbf3122` Update HANDOFF.md after Phase 7 for fresh session
+  - `b74d627` Phase 7: India ETFs, Nifty/EM world beta, India macro panel, and NSE calendar
+- Earlier commits on the branch (already on `main`):
   - `901dc52` Phase 6: India frontend, CREST branding, INR/Carhart defaults, and AMFI search
   - `c6cefb9` Phase 6: minimal 80% white and dark blue theme with Plus Jakarta Sans
   - `e461793` Phase 6: enlarge CREST logo, tighten UI font scale, and fix Factor set wrapping
   - `8dc6576` Phase 6: minimal CREST landing page with quick-pick examples
   - `e9d69df` Phase 6: add top navigation bar, Cancel button, and light-only theme
   - `207c2bf` Fix overflow-y on .topbar-nav and light-only check in controlsStyle.test.ts
-  - `b74d627` Phase 7: India ETFs, Nifty/EM world beta, India macro panel, and NSE calendar
+- Local servers (`:8000` API + built page, `:5173` Vite dev) were stopped at the end of the session.
+  Start again with `uv run poe serve` (or `uv run poe dev` for the Vite dev server).
 
 ## 3. Owner rules for working in this repo
 
 - **No AI attribution anywhere.** No `Co-Authored-By: Claude/...`, no "Generated with ..." lines in
   commits or PR descriptions. Commits are authored by the owner's git identity only.
+- This rule overrides any tool or harness default that adds an attribution line.
 - Commit at the end of each phase, after all checks pass, with a message titled `Phase N: ...` and a
   short bullet list. Ask before pushing or opening a PR.
 - Follow `CODING_STANDARDS.md` exactly (decimal daily returns, no look-ahead, no `fillna`, pure typed
@@ -91,6 +103,9 @@ set; that test and every touched module re-run green afterwards), frontend `type
 `NIFTYBEES.NS` (FF3 to 2026-12-01, Carhart to 2025-12-31). Live tests (`pytest -m live`) and
 Playwright E2E were not re-run.
 
+After the layout change (frontend only): `tsc --noEmit`, `eslint .`, `vitest run` (75 files, 1091
+passed), `npm run build`, and a browser check at 1440 px, 1100 px and 375 px in all three modes.
+
 ## 5. Phase status
 
 | Phase | Scope | Status |
@@ -104,7 +119,7 @@ Playwright E2E were not re-run.
 | 6 | Frontend | **Done** |
 | 7 | India extras (Indian ETFs, Nifty benchmark, India macro, NSE calendar) | **Done** |
 | 8 | Hybrid proxy nowcast (`india_nowcast`) | **Done** |
-| 9 | Docs, packaging, CI | Pending |
+| 9 | Docs, packaging, CI | **Partly done** (README rewritten; rest pending) |
 
 ### What Phase 1 built (use it, don't rebuild it)
 
@@ -208,9 +223,46 @@ See `INDIA_FACTOR_PLAN.md` ("Phase 8 done") for the feasibility numbers and deci
 FRED access (fixed after Phase 8): FRED's public CSV endpoint hangs for the project's `httpx`
 client (curl works). `data/fred.py` now uses FRED's keyed API when `FRED_API_KEY` is set in `.env`
 (free key: https://fred.stlouisfed.org/docs/api/api_key.html) and falls back to the CSV endpoint
-otherwise; the key never reaches logs, errors or the cache (`tests/test_fred_api.py`). **The owner
-must create the key and put it in `.env`**; until then cold FRED loads can still time out. The keyed
-route has not yet been exercised live (no key in this environment).
+otherwise; the key never reaches logs, errors or the cache (`tests/test_fred_api.py`). The owner's
+key is in the gitignored `.env` (it was first saved as `.env.local`, which the app does not read and
+git does not ignore; it was renamed). **Verified live:** `factordesk factors refresh --set
+india_nowcast` built IIMA to 2025-12-31 and the nowcast 2026-01-02 to 2026-12-01; holdout daily
+correlations Mkt-RF 0.97 (pass), SMB 0.89 and HML 0.66 (low confidence), RF 0.99 (pass), Mom not
+nowcast. Never print or commit the key.
+
+### After Phase 8: README and dashboard layout
+
+- `README.md` rewritten: India factor sets table (`india`, `india_nowcast`, `us`, `europe`), the
+  nowcast and its scores and limits, AMFI funds, `.env` configuration (`FRED_API_KEY`,
+  `IIMA_RELEASE`, `DATA_DIR`, `PRICE_*`), data credits with the IIMA citation. No AI mentions.
+- Dashboard (frontend only, no API change):
+  - The ticker search and "Factor it" live in the **top bar** (`TickerSearchField`, exported from
+    `components/controls/ControlsStrip.tsx`; `ControlsStrip` takes `search={false}`). The currency
+    switch stays at the right of the top bar.
+  - The **sidebar** holds Analyse (Ticker / Track record / Portfolio), Factor set (label above the
+    four options), date range, factor-data line, "Show statistics", then the section list.
+  - Track record mode shows no search in the top bar. Portfolio mode (`PortfolioMode.tsx`, its own
+    `Shell`) was not changed.
+  - Design tokens refined (`styles/tokens.css`): radii 12/8/6 px, wider spacing, faint navy panel
+    shadow, larger headings, ease-out motion; reduced motion is respected.
+  - Phones: the search wraps to its own row in the top bar; the other controls are in the drawer.
+  - Test: `App.test.tsx` "page layout" pins where the search and the switches sit.
+  - Owner feedback to remember: a version with a horizontal command bar and a right "Sections" rail
+    was rejected ("looks worse"); keep the left sidebar.
+- The design skill `emil-design-eng` (https://github.com/emilkowalski/skills) is installed in the
+  user's skills folder, outside this repository.
+
+### Known issues (not fixed)
+
+- **Font:** `index.html` loads Plus Jakarta Sans from Google Fonts, but the server's CSP
+  (`style-src 'self' 'unsafe-inline'`, `api/static.py`) blocks it, so the page falls back to the
+  bundled IBM Plex Sans. Owner to choose: bundle the font file (download needs approval) or allow
+  Google Fonts in the CSP (adds a call to Google on every page load). `src/test/tokens.test.ts`
+  pins the Google link.
+- **CLI status label:** `cli.py` `_print_status` calls India data "Fama-French 5 factors".
+- **Short histories:** a report needs at least 504 trading days (about two years) where prices and
+  factors overlap. Recent listings fail with `insufficient_history` (for example JPL.BO, JKIPL.NS);
+  KROSS.NS (listed 2024-09) works only on `india_nowcast`. This is intended, not a bug.
 
 ### Deliberately deferred from Phase 1 to Phase 4 (API surface)
 
@@ -222,16 +274,17 @@ route has not yet been exercised live (no key in this environment).
 
 ## 6. Next options
 
-Phases 0–8 are complete. Before writing code in a new session, confirm with the user which to do:
+Phases 0–8 are complete and the branch is pushed. Before writing code in a new session, confirm
+with the user which to do:
 
-- **Verify FRED live** once `FRED_API_KEY` is in `.env`: `factordesk factors refresh --set
-  india_nowcast` should build without a cached rate file.
+- **Open the pull request** into `main` (owner, or install `gh` and run `gh auth login` first).
+- **Font fix** and **CLI status label** (see Known issues).
 - **Phase 9 (Docs, packaging, CI) & final verification:**
-  - Update `README.md` (India coverage, IIMA citation, data lag, INR, AMFI usage, licence caveat)
-    and `THIRD_PARTY_NOTICES.md` (IIMA and AMFI data terms). Leave `CITATION.cff` untouched.
+  - `README.md` is done. Update `THIRD_PARTY_NOTICES.md` (IIMA and AMFI data terms). Leave
+    `CITATION.cff` untouched.
   - Run full offline `pytest -q -p no:cacheprovider` (with `PYTHONPATH=backend`), live smoke tests
     (`pytest -m live`), Playwright E2E (`frontend/e2e`), and `poe build` packaging.
-  - Ask the user before pushing `feature/india-factor-set` or opening a PR.
+  - Ask the user before pushing or opening a PR.
 
 ## 7. Key files map
 
@@ -245,4 +298,6 @@ Phases 0–8 are complete. Before writing code in a new session, confirm with th
 - Section hooks: `backend/factordesk/section_hooks/registry.py`, `context.py`.
 - API: `backend/factordesk/api/service.py`, `deps.py`, `currency_ctx.py`, `routes_*.py`.
 - Pipeline/CLI: `backend/factordesk/pipeline.py`, `cli.py`.
-- Frontend: `frontend/src/state/{factorSet,currency,url}.ts`, `frontend/src/api/`.
+- Frontend: `frontend/src/state/{factorSet,currency,url}.ts`, `frontend/src/api/`, `App.tsx` (what
+  goes in the top bar and the sidebar), `components/shell/` (shell, sidebar, section list),
+  `components/controls/` (search, switches), `styles/tokens.css` (the only file with colours).
