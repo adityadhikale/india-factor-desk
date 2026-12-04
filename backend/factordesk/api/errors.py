@@ -131,6 +131,14 @@ def to_api_exception(exc: BaseException, ticker: str | None = None) -> ApiExcept
             + (f": {exc.detail}." if exc.detail else "."),
             "Upload a longer track record: monthly returns that overlap the factor data.",
         )
+    if isinstance(exc, InsufficientHistoryError) and exc.detail and exc.detail.startswith("its "):
+        return ApiException(  # the whole history misses the factor data: no range can help
+            "insufficient_history",
+            f"{who} cannot be analysed: {exc.detail}.",
+            BSE_SHORT_HISTORY_ACTION
+            if who.upper().endswith(".BO")
+            else "Choose another ticker, or wait for newer factor data.",
+        )
     if isinstance(exc, InsufficientHistoryError):
         return ApiException(
             "insufficient_history",

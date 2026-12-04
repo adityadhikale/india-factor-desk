@@ -643,6 +643,32 @@ def test_an_unknown_indian_symbol_is_unknown_ticker_not_a_currency_error(
     assert error.message == "No prices were returned for NOTAREALCO.NS."
 
 
+def test_a_history_after_the_factor_data_says_so() -> None:
+    # Live review: RELIANCE.BO has two weeks of Yahoo prices, all after the IIMA data ends;
+    # the message spoke of "0 trading days in this range" and a range nobody chose.
+    from factordesk.analytics.sample import build_sample
+
+    days = pd.bdate_range("2026-11-16", "2026-12-02")
+    levels = pd.Series(100.0 + np.arange(len(days), dtype=float), index=days)
+    frame = pd.DataFrame(
+        {"close": levels, "adj_close": levels, "dividends": 0.0, "splits": 0.0},
+        index=pd.DatetimeIndex(days, name="date"),
+    )
+    history = PriceHistory(ticker="RELIANCE.BO", frame=frame, fetched_at=NOW, source="test")
+    fdays = pd.bdate_range("2024-01-01", "2025-12-31")
+    factors = pd.DataFrame(
+        {c: 0.0001 for c in ("Mkt-RF", "SMB", "HML", "RMW", "CMA", "RF")}, index=fdays
+    )
+    with pytest.raises(InsufficientHistoryError) as caught:
+        build_sample(history, factors)
+    error = to_api_exception(caught.value, "RELIANCE.BO")
+    assert error.message == (
+        "RELIANCE.BO cannot be analysed: its price history starts on 2026-11-16, after the "
+        "factor data ends on 2025-12-31."
+    )
+    assert error.action == BSE_SHORT_HISTORY_ACTION
+
+
 def test_a_short_bse_history_suggests_the_nse_listing() -> None:
     error = to_api_exception(InsufficientHistoryError(120, 500), "RELIANCE.BO")
     assert error.action == BSE_SHORT_HISTORY_ACTION
