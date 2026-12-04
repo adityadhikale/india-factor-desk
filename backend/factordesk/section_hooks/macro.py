@@ -16,6 +16,7 @@ hook never raises for data reasons, never changes a core section and never block
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
 
@@ -88,6 +89,10 @@ EUR_USD_ROLE = (
     "USD = return of the US dollar measured in euros (euro reference rate, see the currency footer)"
 )
 FUNDS_UNAVAILABLE = "The prices of {funds} could not be fetched."
+SELF_LEG = (
+    "{ticker} is itself a leg of this regression, so its beta to that leg is 1 by construction "
+    "and the other betas say nothing; the section is not computed for it."
+)
 LEG_AUDIT_FAILED = (
     "The {ticker} price history has errors on days this section uses ({codes}), so it is left "
     "out and the regression is not computed."
@@ -242,6 +247,15 @@ def _rows(fit: MacroFit, euro: bool = False, *, india: bool = False) -> list[Mac
     return out
 
 
+def _self_leg(ctx: SectionContext, tickers: Iterable[str]) -> str | None:
+    """The leg ticker that is the subject itself (GOLDBEES.NS on the gold leg), if any."""
+    history = ctx.subject.history
+    if history is None:
+        return None
+    own = history.ticker.upper()
+    return next((t for t in tickers if t.upper() == own), None)
+
+
 def _limiting_leg(legs: list[MacroLeg], first_row: date, subject_start: date) -> str | None:
     """The fund with the latest first date, only when it starts on or after the subject.
 
@@ -338,6 +352,9 @@ def _build_india_macro(ctx: SectionContext) -> MacroSection | None:
     if missing:
         return block("failed", unavailable_text(missing, rejected))
     assert gold is not None and brent is not None
+    own = _self_leg(ctx, [INDIA_GOLD_TICKER])
+    if own is not None:
+        return block("not_applicable", SELF_LEG.format(ticker=own))
     try:
         design, fit = run_india_macro(ctx.sample, ctx.subject.calendar, gold, brent, fx, gsec)
     except TooFewRowsError as exc:
@@ -453,6 +470,15 @@ def build_macro(ctx: SectionContext) -> MacroSection | None:
             usd_note=usd_note,
         )
     present = {t: lv for t, lv in levels.items() if lv is not None}
+    own = _self_leg(ctx, present)
+    if own is not None:
+        return block(
+            "not_applicable",
+            SELF_LEG.format(ticker=own),
+            legs=legs,
+            usd_included=usd_on,
+            usd_note=usd_note,
+        )
     try:
         design, fit = run_macro(ctx.sample, ctx.subject.calendar, present, dollar, euro)
     except TooFewRowsError as exc:
