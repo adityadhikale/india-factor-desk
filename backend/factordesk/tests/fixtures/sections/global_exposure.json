@@ -1,0 +1,34 @@
+{
+  "status": "ok",
+  "reason": null,
+  "sample": {
+    "n": 720,
+    "start": "2010-01-04",
+    "end": "2012-10-05",
+    "requested_start": "2010-01-04",
+    "requested_end": "2012-10-05",
+    "window": null,
+    "n_excluded": 0,
+    "excluded": [],
+    "factor_vintage": {
+      "last_date": "2012-10-05",
+      "downloaded_at": null
+    }
+  },
+  "proxy": "ACWI",
+  "n_days": 720,
+  "lagged": true,
+  "hac_lags": 6,
+  "beta": 0.24,
+  "beta_se": 0.05,
+  "beta_t": 4.8,
+  "beta_same_day": 0.15,
+  "beta_next_day": 0.09,
+  "alpha_without_annual": 0.052,
+  "alpha_without_t": 2.1,
+  "alpha_with_annual": 0.021,
+  "alpha_with_t": 0.9,
+  "r2_without": 0.81,
+  "r2_with": 0.86,
+  "warning": "Part of the alpha is foreign-equity exposure: with the world market added, alpha falls from +5.20% to +2.10% a year. See Global exposure."
+}

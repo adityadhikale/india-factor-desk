@@ -3693,6 +3693,17 @@
             ],
             "description": "Alpha under CAPM, FF3, FF5 and FF6 on the same rows, not ranked; absent (not null) when not computed."
           },
+          "global_exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlobalExposure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "India factor sets: the report's model plus the world market (ACWI), with the alpha without and with it; absent (not null) when not computed."
+          },
           "portfolio_backtest": {
             "anyOf": [
               {
@@ -4030,6 +4041,233 @@
         ],
         "title": "GasRobustness",
         "description": "The gas sensitivity of the same model fitted without the largest gas moves."
+      },
+      "GlobalExposure": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "insufficient_data",
+              "not_applicable",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable reason when status is not 'ok'."
+          },
+          "sample": {
+            "$ref": "#/components/schemas/SampleInfo"
+          },
+          "proxy": {
+            "type": "string",
+            "const": "ACWI",
+            "title": "Proxy",
+            "description": "Yahoo ticker of the world proxy."
+          },
+          "n_days": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Days",
+            "description": "Rows both fits use."
+          },
+          "lagged": {
+            "type": "boolean",
+            "title": "Lagged",
+            "description": "True when the world factor also enters with the previous row's return (daily data: ACWI closes after the NSE)."
+          },
+          "hac_lags": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hac Lags",
+            "description": "Newey-West lags of both fits; null when not run."
+          },
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta",
+            "description": "World beta (sum of same-day and next-day betas when lagged)."
+          },
+          "beta_se": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta Se",
+            "description": "Newey-West standard error of ``beta``."
+          },
+          "beta_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta T",
+            "description": "beta / beta_se; null when the error is 0."
+          },
+          "beta_same_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta Same Day",
+            "description": "Beta on the same row's world return."
+          },
+          "beta_next_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta Next Day",
+            "description": "Beta on the previous row's world return; null when not lagged."
+          },
+          "alpha_without_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha Without Annual",
+            "description": "Alpha of the model alone, a year."
+          },
+          "alpha_without_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha Without T",
+            "description": "HAC t of that alpha."
+          },
+          "alpha_with_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha With Annual",
+            "description": "Alpha with the world factor, a year."
+          },
+          "alpha_with_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha With T",
+            "description": "HAC t of that alpha."
+          },
+          "r2_without": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2 Without",
+            "description": "R² of the model alone."
+          },
+          "r2_with": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2 With",
+            "description": "R² with the world factor."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "Set when a clear world beta takes at least 1 point a year out of alpha."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "sample",
+          "proxy",
+          "n_days",
+          "lagged",
+          "hac_lags",
+          "beta",
+          "beta_se",
+          "beta_t",
+          "beta_same_day",
+          "beta_next_day",
+          "alpha_without_annual",
+          "alpha_without_t",
+          "alpha_with_annual",
+          "alpha_with_t",
+          "r2_without",
+          "r2_with",
+          "warning"
+        ],
+        "title": "GlobalExposure",
+        "description": "World beta and the alpha with and without it, on the same rows."
       },
       "HTTPValidationError": {
         "properties": {

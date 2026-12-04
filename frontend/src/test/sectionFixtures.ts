@@ -7,6 +7,7 @@ import type { FactorReport } from "../api/types";
 import alphaStrip from "@fixtures/sections/alpha_strip.json";
 import energy from "@fixtures/sections/energy.json";
 import fragility from "@fixtures/sections/fragility.json";
+import globalExposure from "@fixtures/sections/global_exposure.json";
 import labels from "@fixtures/sections/label_text.json";
 import kalman from "@fixtures/sections/kalman.json";
 import leadLag from "@fixtures/sections/lead_lag.json";
@@ -29,6 +30,7 @@ export const SECTION_FIELDS = [
   "kalman_betas",
   "tail_risk",
   "alpha_strip",
+  "global_exposure",
   "macro",
   "energy",
 ] as const;
@@ -44,6 +46,7 @@ const PAYLOADS: Record<SectionField, unknown> = {
   kalman_betas: kalman,
   tail_risk: tailRisk,
   alpha_strip: alphaStrip,
+  global_exposure: globalExposure,
   macro,
   energy,
 };

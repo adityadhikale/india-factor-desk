@@ -86,6 +86,7 @@ from factordesk.report.base import Tag as Tag
 from factordesk.report.sections.alpha_strip import ALPHA_STRIP_SECTION, AlphaStrip
 from factordesk.report.sections.energy import ENERGY_SECTION, EnergySection
 from factordesk.report.sections.fragility import FRAGILITY_SECTION, FragilitySection
+from factordesk.report.sections.global_exposure import GLOBAL_EXPOSURE_SECTION, GlobalExposure
 from factordesk.report.sections.holdings import HOLDINGS_SECTION, HoldingsSection
 from factordesk.report.sections.kalman import KALMAN_SECTION, KalmanBetaSeries
 from factordesk.report.sections.lead_lag import LEAD_LAG_SECTION, LeadLagSection
@@ -122,6 +123,7 @@ SECTIONS: tuple[SectionSpec, ...] = (
     KALMAN_SECTION,
     TAIL_RISK_SECTION,
     ALPHA_STRIP_SECTION,
+    GLOBAL_EXPOSURE_SECTION,
     PORTFOLIO_BACKTEST_SECTION,
     HOLDINGS_SECTION,
     MACRO_SECTION,
@@ -519,6 +521,7 @@ _OMITTED_WHEN_DEFAULT: tuple[str, ...] = (
     "model",
     "factor_set",
     "alpha_strip",
+    "global_exposure",
     "portfolio_backtest",
     "holdings",
     "macro",
@@ -698,6 +701,12 @@ class FactorReport(FrozenModel):
         exclude_if=lambda value: value is None,
         description="Alpha under CAPM, FF3, FF5 and FF6 on the same rows, not ranked; absent "
         "(not null) when not computed.",
+    )
+    global_exposure: GlobalExposure | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="India factor sets: the report's model plus the world market (ACWI), with "
+        "the alpha without and with it; absent (not null) when not computed.",
     )
     portfolio_backtest: PortfolioBacktestSection | None = Field(
         default=None,

@@ -24,6 +24,7 @@ import { SummaryPanel } from "./SummaryPanel";
 import { AlphaStripPanel } from "./sections/AlphaStripPanel";
 import { EnergyPanel } from "./sections/EnergyPanel";
 import { FragilityPanel } from "./sections/FragilityPanel";
+import { GlobalExposurePanel } from "./sections/GlobalExposurePanel";
 import { HoldingsPanel } from "./sections/HoldingsPanel";
 import { LazyKalmanPanel, LazyRegressionDetail, LazyShrunkBetasPanel } from "./sections/lazySections";
 import { LeadLagPanel } from "./sections/LeadLagPanel";
@@ -61,6 +62,7 @@ export const PANELS: readonly PanelEntry[] = [
   { name: "exposures", position: 500, Component: ExposuresPanel },
   { name: "alpha_strip", position: 502, Component: AlphaStripPanel },
   { name: "world_beta", position: 505, Component: WorldBetaPanel },
+  { name: "global_exposure", position: 506, Component: GlobalExposurePanel },
   { name: "macro", position: 508, Component: MacroPanel },
   { name: "energy", position: 509, Component: EnergyPanel },
   { name: "returns", position: 600, Component: ReturnPanel },

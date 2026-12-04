@@ -159,6 +159,15 @@ def test_india_world_beta_and_daily_macro_via_api(tmp_path: Path) -> None:
     assert rep.shrunk_betas is None
     assert rep.energy is None
 
+    # WP6: the world factor next to the India model; a random ACWI barely moves alpha.
+    g = rep.global_exposure
+    assert g is not None
+    assert g.status == "ok", g.reason
+    assert g.lagged and g.n_days > 252
+    assert g.beta is not None and g.beta_next_day is not None
+    assert g.r2_with is not None and g.r2_without is not None and g.r2_with >= g.r2_without
+    assert g.warning is None
+
 
 def test_india_monthly_macro_includes_gsec_yield_change() -> None:
     rng = np.random.default_rng(42)

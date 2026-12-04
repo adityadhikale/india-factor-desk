@@ -1349,6 +1349,8 @@ export interface components {
             tail_risk: components["schemas"]["TailRiskSection"] | null;
             /** @description Alpha under CAPM, FF3, FF5 and FF6 on the same rows, not ranked; absent (not null) when not computed. */
             alpha_strip?: components["schemas"]["AlphaStrip"] | null;
+            /** @description India factor sets: the report's model plus the world market (ACWI), with the alpha without and with it; absent (not null) when not computed. */
+            global_exposure?: components["schemas"]["GlobalExposure"] | null;
             /** @description How a portfolio's return series was made: window, limiting instruments, rebalances, cost, survivorship note and target weights; absent (not null) for every subject except a portfolio. */
             portfolio_backtest?: components["schemas"]["PortfolioBacktestSection"] | null;
             /** @description Holdings table of a portfolio: target and end weight, return contribution and risk share of each holding, group, cash and trading cost over the analysed window; absent (not null) for every subject except a portfolio. */
@@ -1473,6 +1475,104 @@ export interface components {
              * @description Rows of this second fit.
              */
             n_obs: number;
+        };
+        /**
+         * GlobalExposure
+         * @description World beta and the alpha with and without it, on the same rows.
+         */
+        GlobalExposure: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "insufficient_data" | "not_applicable" | "failed";
+            /**
+             * Reason
+             * @description Human-readable reason when status is not 'ok'.
+             */
+            reason: string | null;
+            sample: components["schemas"]["SampleInfo"];
+            /**
+             * Proxy
+             * @description Yahoo ticker of the world proxy.
+             * @constant
+             */
+            proxy: "ACWI";
+            /**
+             * N Days
+             * @description Rows both fits use.
+             */
+            n_days: number;
+            /**
+             * Lagged
+             * @description True when the world factor also enters with the previous row's return (daily data: ACWI closes after the NSE).
+             */
+            lagged: boolean;
+            /**
+             * Hac Lags
+             * @description Newey-West lags of both fits; null when not run.
+             */
+            hac_lags: number | null;
+            /**
+             * Beta
+             * @description World beta (sum of same-day and next-day betas when lagged).
+             */
+            beta: number | null;
+            /**
+             * Beta Se
+             * @description Newey-West standard error of ``beta``.
+             */
+            beta_se: number | null;
+            /**
+             * Beta T
+             * @description beta / beta_se; null when the error is 0.
+             */
+            beta_t: number | null;
+            /**
+             * Beta Same Day
+             * @description Beta on the same row's world return.
+             */
+            beta_same_day: number | null;
+            /**
+             * Beta Next Day
+             * @description Beta on the previous row's world return; null when not lagged.
+             */
+            beta_next_day: number | null;
+            /**
+             * Alpha Without Annual
+             * @description Alpha of the model alone, a year.
+             */
+            alpha_without_annual: number | null;
+            /**
+             * Alpha Without T
+             * @description HAC t of that alpha.
+             */
+            alpha_without_t: number | null;
+            /**
+             * Alpha With Annual
+             * @description Alpha with the world factor, a year.
+             */
+            alpha_with_annual: number | null;
+            /**
+             * Alpha With T
+             * @description HAC t of that alpha.
+             */
+            alpha_with_t: number | null;
+            /**
+             * R2 Without
+             * @description R² of the model alone.
+             */
+            r2_without: number | null;
+            /**
+             * R2 With
+             * @description R² with the world factor.
+             */
+            r2_with: number | null;
+            /**
+             * Warning
+             * @description Set when a clear world beta takes at least 1 point a year out of alpha.
+             */
+            warning: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

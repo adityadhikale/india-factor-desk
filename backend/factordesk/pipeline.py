@@ -872,6 +872,14 @@ def _five_day_section(
     )
 
 
+def _global_warning(section: object | None) -> list[ReportWarning]:
+    """The global exposure section's warning (WP6) as a report warning, so the summary names it."""
+    message = getattr(section, "warning", None)
+    if not isinstance(message, str):
+        return []
+    return [ReportWarning(code="global_exposure", message=message)]
+
+
 def _warnings(
     sample: AnalysisSample,
     reg: FullSampleRegression,
@@ -1414,7 +1422,10 @@ def assemble_subject_report(
             "quality_gate": core.quality_gate,
             "five_day_regression": core.five_day_regression,
             "price_series": core.price_series,
-            "warnings": _warnings(sample, reg, audit, days_behind, gate),
+            "warnings": [
+                *_warnings(sample, reg, audit, days_behind, gate),
+                *_global_warning(present.get("global_exposure")),
+            ],
             "notes": notes,
             "label_text": _label_text(present, subject, vintage_note),
             **present,
