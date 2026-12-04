@@ -153,3 +153,61 @@ def test_api_monthly_report_for_an_india_ticker(
     assert 36 <= rep.data.n_obs < 200  # months, not days
     assert FactorReport.model_validate_json(daily_res.text).data.n_obs > 500
     assert any("Monthly data" in n for n in rep.notes)
+
+
+def test_monthly_report_carries_global_exposure(tmp_path: object) -> None:
+    # The section ran on daily reports only; monthly India reports now fit it on month-ends.
+    from pathlib import Path
+
+    from factordesk.data.prices import Security
+    from factordesk.pipeline import assemble_report
+    from factordesk.section_hooks.context import SectionInputs, WorldBenchmarkInput
+    from factordesk.tests.test_api_factor_set_india import india_of
+    from factordesk.tests.test_api_report import make_world
+    from factordesk.tests.test_india_nowcast import (
+        _compound_monthly,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    world = make_world(Path(str(tmp_path)))
+    daily = india_of(world.factors.frame)
+    monthly = _compound_monthly(daily)
+    monthly.attrs = dict(daily.attrs)
+    dates = pd.DatetimeIndex(daily.index)
+    calendar = pd.DatetimeIndex([dates[0] - pd.offsets.BDay(1), *dates], name="date")
+    rng = np.random.default_rng(5)
+    acwi_r = rng.normal(0.0003, 0.01, len(dates))
+    rf = daily["RF"].to_numpy(dtype=np.float64)
+    f_mat = daily.loc[:, ["Mkt-RF", "SMB", "HML", "Mom"]].to_numpy(dtype=np.float64)
+    stock_r = rf + f_mat @ np.array([0.9, 0.2, 0.0, 0.1]) + 0.3 * (acwi_r - rf)
+    stock_r = stock_r + rng.normal(0.0, 0.002, len(dates))
+
+    def history(ticker: str, r: np.ndarray) -> PriceHistory:
+        levels = 100.0 * np.concatenate([[1.0], np.cumprod(1.0 + r)])
+        frame = pd.DataFrame(
+            {"close": levels, "adj_close": levels, "dividends": 0.0, "splits": 0.0},
+            index=calendar,
+        )
+        return PriceHistory(ticker=ticker, frame=frame, fetched_at=NOW, source="synthetic")
+
+    report = assemble_report(
+        "TEST.NS",
+        history("TEST.NS", stock_r),
+        monthly,
+        now=NOW,
+        factors_downloaded_at=None,
+        security=Security(name="Test", currency="INR", exchange="NSI"),
+        model="carhart",
+        reference_currency="INR",
+        factor_set="india",
+        frequency="monthly",
+        section_inputs=SectionInputs(
+            world_benchmark=WorldBenchmarkInput(history=history("ACWI", acwi_r))
+        ),
+    )
+    g = report.global_exposure
+    assert g is not None
+    assert g.status == "ok", g.reason
+    assert not g.lagged and g.beta_next_day is None
+    assert 36 <= g.n_days == report.data.n_obs
+    assert g.beta is not None and 0.2 < g.beta < 0.4
+    assert g.r2_with is not None and g.r2_without is not None and g.r2_with > g.r2_without

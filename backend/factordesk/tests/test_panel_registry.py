@@ -25,6 +25,7 @@ ORDER = [
     ("exposures", 500),
     ("alpha_strip", 502),
     ("world_beta", 505),
+    ("global_exposure", 506),
     ("lead_lag", 510),
     ("shrunk", 520),
     ("fragility", 530),
@@ -41,7 +42,8 @@ ORDER = [
 
 SECTION_PANELS = {
     "performance": ("performance", "price"),
-    "lead_lag": ("lead-lag", "world-beta"),
+    "lead_lag": ("lead-lag", "global-exposure"),
+    "global_exposure": ("global-exposure", "world-beta"),
     "shrunk_betas": ("shrunk", "lead-lag"),
     "fragility": ("fragility", "shrunk"),
     "world_beta": ("world-beta", "alpha-strip"),
@@ -52,7 +54,7 @@ SECTION_PANELS = {
 """Element id of each optional section's panel, and the panel it follows.
 
 The alpha strip (502) follows the exposures (500), the world beta panel (505) follows it and
-lead-lag (510) follows the world beta."""
+global exposure (506) follows the world beta and lead-lag (510) follows global exposure."""
 
 
 def _panel_ids(page: str) -> list[str]:
@@ -94,11 +96,10 @@ def test_absent_sections_draw_nothing() -> None:
 
 
 def test_present_sections_draw_their_frame_in_place() -> None:
-    # Tail risk (E7a), the portfolio backtest, holdings, macro (E4), energy (S3-8) and global
-    # exposure (WP6) have a React panel only; the static report has none.
+    # Tail risk (E7a), the portfolio backtest, holdings, macro (E4) and energy (S3-8) have a
+    # React panel only; the static report has none.
     assert set(SECTION_PANELS) | {
         "tail_risk",
-        "global_exposure",
         "portfolio_backtest",
         "holdings",
         "macro",

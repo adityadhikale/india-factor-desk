@@ -14,6 +14,15 @@ describe("GlobalExposurePanel", () => {
     expect(globalOutcome(report.global_exposure!)).toBe("World beta +0.24; with it, alpha goes from +5.20% to +2.10% a year.");
   });
 
+  it("counts months and shows one world beta on a monthly report", () => {
+    const report = withSection(cloneReport(), "global_exposure");
+    const s = report.global_exposure!;
+    report.global_exposure = { ...s, lagged: false, n_days: 151, beta_same_day: s.beta, beta_next_day: null };
+    render(<GlobalExposurePanel report={report} />);
+    expect(screen.getByText("151 months")).toBeTruthy();
+    expect(screen.queryByText(/next day/)).toBeNull();
+  });
+
   it("explains a section that could not be computed", () => {
     const report = withSection(cloneReport(), "global_exposure");
     const s = report.global_exposure!;

@@ -80,3 +80,42 @@ def test_the_section_warning_becomes_a_report_warning() -> None:
     assert "foreign-equity exposure" in warning.message
     assert _global_warning(section.model_copy(update={"warning": None})) == []
     assert _global_warning(None) == []
+
+
+def test_the_html_export_draws_the_section() -> None:
+    # Global exposure was on the dashboard only; the downloaded report now carries it too.
+    from pathlib import Path
+
+    from factordesk.report import load_report, render_report_html
+    from factordesk.tests.fixtures.sections import report_with_section
+
+    mock = Path(__file__).parent / "fixtures" / "mock_report.json"
+    report = report_with_section(load_report(mock), "global_exposure")
+    section = report.global_exposure
+    assert section is not None and section.status == "ok"
+    page = render_report_html(report)
+    assert 'id="global-exposure"' in page
+    assert "Alpha a year, with the world" in page
+    assert f"{section.n_days:,} days" in page and "Next day" in page
+    if section.warning:
+        assert section.warning in page
+
+    monthly = report.model_copy(
+        update={
+            "global_exposure": section.model_copy(
+                update={"lagged": False, "beta_next_day": None, "n_days": 151}
+            )
+        }
+    )
+    page = render_report_html(monthly)
+    assert "151 months" in page and "Next day" not in page
+    assert "same-month value" in page
+
+    failed = report.model_copy(
+        update={
+            "global_exposure": section.model_copy(
+                update={"status": "failed", "reason": "The ACWI prices could not be fetched."}
+            )
+        }
+    )
+    assert "The ACWI prices could not be fetched." in render_report_html(failed)

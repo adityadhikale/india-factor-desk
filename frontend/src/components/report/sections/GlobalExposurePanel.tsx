@@ -22,7 +22,7 @@ export function globalOutcome(s: Section): string | null {
 
 function how(s: Section): string {
   return [
-    "The report's factor model is fitted twice on the same days: alone, and with the world market added (the ACWI ETF's total return in the report's currency, minus the risk-free rate).",
+    `The report's factor model is fitted twice on the same ${s.lagged ? "days" : "months"}: alone, and with the world market added (the ACWI ETF's total return in the report's currency, minus the risk-free rate).`,
     s.lagged
       ? "ACWI trades in New York after the NSE closes, so a world move on one day reaches Indian prices that day and the next: the world factor enters with its same-day and previous-day values, and the world beta is their sum, with the standard error of the sum."
       : "On monthly data the world factor enters once, with its same-month value.",
@@ -64,7 +64,7 @@ export function GlobalExposurePanel({ report }: ReportPanelProps) {
       title={TITLE}
       question={QUESTION}
       outcome={globalOutcome(s)}
-      aside={`${count(s.n_days)} days`}
+      aside={`${count(s.n_days)} ${s.lagged ? "days" : "months"}`}
       reading={s.warning ?? undefined}
       footnote="ACWI is an ETF used as a stand-in for the MSCI ACWI index. A world beta is a co-movement, not proof of foreign holdings."
       how={how(s)}

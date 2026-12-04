@@ -174,7 +174,7 @@ HOOKS: tuple[HookSpec, ...] = (
         "global_exposure",
         lambda ctx: global_exposure_hook.build_global_exposure(ctx),
         ALL_SOURCES,
-        DAILY,
+        ALL_FREQUENCIES,
         ALL_MODELS,
         INDIA_SETS,
     ),

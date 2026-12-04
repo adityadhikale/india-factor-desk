@@ -27,7 +27,9 @@ from factordesk.analytics.regression import ols_hac
 FloatArray = NDArray[np.float64]
 
 MIN_GLOBAL_ROWS = 252
-"""Rows a fit needs: about one year of trading days."""
+"""Rows a daily fit needs: about one year of trading days."""
+MIN_GLOBAL_ROWS_MONTHLY = 36
+"""Rows a monthly fit needs: three years, the floor of every monthly regression."""
 GLOBAL_T_THRESHOLD = 1.96
 """|t| of the summed world beta above which it counts as clear evidence (two-sided 5%, normal)."""
 GLOBAL_ALPHA_SHIFT = 0.01
@@ -88,13 +90,14 @@ def fit_global_exposure(
     periods: int,
     *,
     lagged: bool,
+    min_rows: int = MIN_GLOBAL_ROWS,
 ) -> GlobalFit:
     """Fit ``y`` on ``factors`` without and with the world factor ``world``, on the same rows.
 
     ``y`` (n), ``factors`` (n x k) and ``world`` (n) are aligned on consecutive rows of the
     analysis sample; ``world`` is NaN where the world return is not usable. With ``lagged`` the
     world factor also enters with its previous-row value. Rows with any NaN are left out of both
-    fits. Raises ``TooFewRows`` below ``MIN_GLOBAL_ROWS`` usable rows.
+    fits. Raises ``TooFewRows`` below ``min_rows`` usable rows (``MIN_GLOBAL_ROWS``, daily).
     """
     yv = np.asarray(y, dtype=np.float64)
     fx = np.asarray(factors, dtype=np.float64).reshape(len(yv), -1)
@@ -107,8 +110,8 @@ def fit_global_exposure(
     extra = np.column_stack(columns)
     keep = np.isfinite(yv) & np.isfinite(fx).all(axis=1) & np.isfinite(extra).all(axis=1)
     n = int(keep.sum())
-    if n < MIN_GLOBAL_ROWS:
-        raise TooFewRows(f"{n} usable rows, fewer than the {MIN_GLOBAL_ROWS} the fit needs")
+    if n < min_rows:
+        raise TooFewRows(f"{n} usable rows, fewer than the {min_rows} the fit needs")
     yk, fk, ek = yv[keep], fx[keep], extra[keep]
     base = ols_hac(yk, fk)
     full = ols_hac(yk, np.column_stack([fk, ek]))

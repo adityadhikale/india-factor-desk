@@ -15,14 +15,18 @@ import numpy as np
 import pandas as pd
 
 from factordesk.analytics.global_exposure import (
+    MIN_GLOBAL_ROWS,
+    MIN_GLOBAL_ROWS_MONTHLY,
     GlobalFit,
     TooFewRows,
     fit_global_exposure,
 )
 from factordesk.analytics.models import model_codes
 from factordesk.analytics.sample import DegenerateInputError
+from factordesk.analytics.subject import subject_from_history_monthly
 from factordesk.analytics.world_beta import align_overlap
 from factordesk.data.audit import audit_history, errors_in_window
+from factordesk.data.prices import PriceHistory
 from factordesk.report.base import Status
 from factordesk.report.sections.global_exposure import GLOBAL_WARNING, GlobalExposure
 from factordesk.section_hooks.context import SectionContext
@@ -66,6 +70,17 @@ def _warning(fit: GlobalFit) -> str | None:
     )
 
 
+def _monthly_world(ctx: SectionContext, history: PriceHistory) -> pd.Series:
+    """ACWI excess returns on the sample's month-ends (NaN where a month has none).
+
+    The months are built as the subject's are (``subject_from_history_monthly``): the last
+    adjusted close of each calendar month over the previous month's, stamped at the month-end.
+    """
+    monthly = subject_from_history_monthly(history).returns
+    dates = pd.DatetimeIndex(ctx.sample.xret.index)
+    return monthly.reindex(dates) - ctx.sample.rf.reindex(dates)
+
+
 def build_global_exposure(ctx: SectionContext) -> GlobalExposure | None:
     """The section, or ``None`` when no benchmark input is wired."""
     bench = ctx.inputs.world_benchmark
@@ -75,9 +90,22 @@ def build_global_exposure(ctx: SectionContext) -> GlobalExposure | None:
     history = bench.history
     if history is None:
         return _empty(ctx, "failed", bench.unavailable_reason or NO_BENCHMARK, lagged)
-    overlap = align_overlap(ctx.sample, ctx.subject.calendar, history)
-    if overlap.n:
-        used = (overlap.dates[0].date(), overlap.dates[-1].date())
+    dates = pd.DatetimeIndex(ctx.sample.xret.index)
+    if lagged:
+        overlap = align_overlap(ctx.sample, ctx.subject.calendar, history)
+        # The world factor on every sample row (NaN where the ACWI return is not usable), so
+        # the lag is the previous sample row and never a later one.
+        world = pd.Series(np.nan, index=dates, dtype="float64")
+        world.loc[overlap.dates] = overlap.bench_xret
+    else:
+        try:
+            world = _monthly_world(ctx, history)
+        except ValueError as exc:  # a month without an ACWI price
+            return _empty(ctx, "failed", f"The ACWI monthly returns are incomplete: {exc}.", lagged)
+    present = pd.DatetimeIndex(world.index[np.isfinite(world.to_numpy(dtype=np.float64))])
+    if len(present):
+        start = (present[0] - pd.offsets.MonthBegin(1)) if not lagged else present[0]
+        used = (start.date(), present[-1].date())
         audit = audit_history(history if bench.audit_history is None else bench.audit_history)
         errors = errors_in_window(audit, used)
         if errors:
@@ -89,11 +117,6 @@ def build_global_exposure(ctx: SectionContext) -> GlobalExposure | None:
                 "the world factor is not computed.",
                 lagged,
             )
-    # The world factor on every sample row (NaN where the ACWI return is not usable), so the
-    # lag is the previous sample row and never a later one.
-    dates = pd.DatetimeIndex(ctx.sample.xret.index)
-    world = pd.Series(np.nan, index=dates, dtype="float64")
-    world.loc[overlap.dates] = overlap.bench_xret
     # The report's own model columns (the nowcast set's FF3 never reads the empty momentum)
     factors = ctx.sample.factor_columns(model_codes(ctx.model)).to_numpy(dtype=np.float64)
     try:
@@ -103,9 +126,13 @@ def build_global_exposure(ctx: SectionContext) -> GlobalExposure | None:
             np.asarray(world.to_numpy(), dtype=np.float64),
             ctx.sample.periods,
             lagged=lagged,
+            min_rows=MIN_GLOBAL_ROWS if lagged else MIN_GLOBAL_ROWS_MONTHLY,
         )
     except TooFewRows as exc:
-        return _empty(ctx, "insufficient_data", f"Too few days with an ACWI return: {exc}.", lagged)
+        unit = "days" if lagged else "months"
+        return _empty(
+            ctx, "insufficient_data", f"Too few {unit} with an ACWI return: {exc}.", lagged
+        )
     except (DegenerateInputError, ValueError) as exc:
         logger.info("Global exposure not computed: %s", exc)
         return _empty(ctx, "failed", f"The world factor could not be fitted: {exc}.", lagged)
