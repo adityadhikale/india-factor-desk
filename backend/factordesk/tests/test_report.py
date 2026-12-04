@@ -20,6 +20,7 @@ from factordesk.report import (
     report_json_schema,
     write_report,
 )
+from factordesk.report.render_html import HIDDEN_NOTE
 from factordesk.report.schema import (
     LABEL_TEXT,
     AuditFinding,
@@ -780,10 +781,10 @@ def _kpi_cells(page: str) -> dict[str, tuple[str, str, str]]:
 
 
 def test_render_audit_errors_mute_the_headline() -> None:
-    """Validation F4: audit errors mute the fitted tiles and drop alpha's significance claim."""
+    """Validation F4, review WP1f: audit errors hide the fitted tiles' figures."""
     rep = build_mock_report()
     clean = _kpi_cells(render_report_html(rep))
-    assert "Not interpretable" not in clean["Alpha, a year"][2]
+    assert "Not shown" not in clean["Alpha, a year"][2]
     assert clean["R&#178;"][0] == "kpi " and clean["Residual volatility"][0] == "kpi "
     bad = rep.model_copy(
         update={
@@ -795,10 +796,9 @@ def test_render_audit_errors_mute_the_headline() -> None:
     summary = page.split('class="notice-sum"')[1].split("</p>")[0]
     assert "headline numbers are not interpretable" in summary
     cells = _kpi_cells(page)
-    alpha_cls, alpha_value, alpha_note = cells["Alpha, a year"]
-    assert (alpha_cls, alpha_note) == ("kpi ns", "Not interpretable: the price audit found errors")
-    assert alpha_value == clean["Alpha, a year"][1]  # the number itself stays shown
-    assert cells["R&#178;"][0] == "kpi ns" and cells["Residual volatility"][0] == "kpi ns"
+    for label in ("Alpha, a year", "R&#178;", "Residual volatility"):
+        cls, value, note = cells[label]
+        assert (cls, value, note) == ("kpi ns", "&#8211;", HIDDEN_NOTE)
     assert cells["Observations"][0] == "kpi "  # counts and dates are not fitted numbers
 
 

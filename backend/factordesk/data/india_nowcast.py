@@ -45,6 +45,7 @@ from factordesk.analytics.nowcast import (
     sort_factors,
 )
 from factordesk.config import get_settings
+from factordesk.data.audit import audit_history
 from factordesk.data.factors import FactorDataError, FactorError, FactorStatus
 from factordesk.data.fred import FredError, load_fred_series
 from factordesk.data.french import http_get
@@ -225,10 +226,23 @@ def _returns_on(history: PriceHistory, calendar: pd.DatetimeIndex) -> pd.Series:
 
 
 def _fetch_all(provider: BatchPriceProvider, tickers: Sequence[str]) -> dict[str, PriceHistory]:
+    """The histories of ``tickers``; a constituent whose prices fail the audit is left out.
+
+    A history with audit errors would bend the size sort and the calibration, so it is dropped
+    from the universe and logged, never used silently.
+    """
     result = provider.fetch_many(list(tickers))
     for failure in result.failures:
         logger.info("Nowcast input %s unavailable: %s", failure.ticker, failure.message)
-    return result.histories
+    kept: dict[str, PriceHistory] = {}
+    for ticker, history in result.histories.items():
+        errors = [f for f in audit_history(history).findings if f.severity == "error"]
+        if errors:
+            codes = ", ".join(sorted({e.code for e in errors}))
+            logger.info("Nowcast input %s left out: price audit errors (%s)", ticker, codes)
+            continue
+        kept[ticker] = history
+    return kept
 
 
 def gather_inputs(

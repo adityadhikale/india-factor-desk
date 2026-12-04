@@ -179,6 +179,11 @@ class SingleFlight[K: Hashable, V]:
             self._running.pop(key, None)
 
 
+def _unknown_symbol(security: Security) -> bool:
+    """Yahoo's answer for a symbol it does not know: quote type ``NONE`` and nothing else."""
+    return (security.quote_type or "").upper() == "NONE" and security.currency is None
+
+
 class _NoSecurity(Exception):
     """Internal: the metadata read gave nothing; keeps ``SingleFlight`` from caching a None."""
 
@@ -359,9 +364,11 @@ class ReportService:
             history, security, fund_findings = await self._fund_history(ticker[3:], now)
             listing, scale = "INR", 1.0
         else:
+            # A known unsupported currency is refused before the download; a missing currency
+            # only after the prices, so an unknown symbol fails as "no prices" (404).
             security = await self._security(ticker, now.date())
-            listing, scale = listing_currency(ticker, security)
             history = await self._history(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
         ctx = CurrencyContext(ccy, self.deps.currency)
         local = history  # the audit reads the prices as the exchange lists them
         if cold and ccy == "EUR":
@@ -503,13 +510,12 @@ class ReportService:
             # FXF, the proxy of the CHF Cash line, is fetched only when SARON is not used
             saron = bool(pr.chf_cash_keys(plan)) and await self.runtime.run(ctx.chf_ready)
             tickers = pr.tickers_for(plan, ccy, saron)
-            listings: dict[str, tuple[str, float]] = {}
-            for ticker in tickers:  # refuses a currency that cannot be converted
-                security = await self._security(ticker, now.date())
-                listings[ticker] = listing_currency(ticker, security)
+            securities = {t: await self._security(t, now.date()) for t in tickers}
+            # Prices before the missing-currency check: a ticker with no prices is named as such.
             histories = await self.runtime.run(
                 pr.fetch_histories, self.deps.price_provider, tickers
             )
+            listings = {t: listing_currency(t, securities[t]) for t in tickers}
             if ccy == "EUR":
                 progress.step("fx")
             progress.step("factors")
@@ -572,8 +578,8 @@ class ReportService:
             listing, scale = "INR", 1.0
         else:
             security = await self._security(ticker, now.date())
-            listing, scale = listing_currency(ticker, security)
             history = await self._history(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
         key: RangesKey = (ticker, loaded.vintage, now.date(), factor_set, ccy)
 
         async def make() -> RangeOptions:
@@ -760,14 +766,14 @@ class ReportService:
 
         async def make() -> Security:
             found = await self.runtime.run(security_of, self.deps.price_provider, ticker)
-            if found is None:
+            if found is None or _unknown_symbol(found):
                 raise _NoSecurity
             return found
 
         try:
             security = await self.securities.get((ticker, today), make)
         except _NoSecurity:
-            return None
+            return None  # a missing currency is judged by the caller, after the prices
         listing_currency(ticker, security)
         return security
 
@@ -837,7 +843,8 @@ class ReportService:
             return bench
         history, dropped = convert_history(bench.history, lambda d: ctx.prices(source_currency, d))
         _note_left_out(ctx, "benchmark", bench.history, history, dropped)
-        return dataclasses.replace(bench, history=history)
+        native = bench.audit_history if bench.audit_history is not None else bench.history
+        return dataclasses.replace(bench, history=history, audit_history=native)
 
     @staticmethod
     def _to_reference(

@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -138,6 +139,10 @@ class PriceHistory:
     full_downloaded_at: datetime | None = None
     """When the whole history was last downloaded in one piece (UTC). Incremental refreshes keep
     it; ``None`` for a cache written before the stamp existed."""
+    realigned_splits: tuple[date, ...] = ()
+    """Recorded split dates whose adjustment the source applied a few sessions too early; the
+    rows in between were put back on the history's price basis (``realign_misdated_splits``)
+    and the audit reports every date here."""
 
     @property
     def total_returns(self) -> pd.Series:
@@ -358,12 +363,94 @@ def collapse_duplicate_dates(frame: pd.DataFrame) -> tuple[pd.DataFrame, tuple[d
     return frame.loc[~frame.index.duplicated(keep="first")].copy(), dates
 
 
+MISDATED_SPLIT_LOG_TOL = 0.15
+"""Largest ``abs(ln g - (-+ln s))`` at which a move counts as the split ratio ``s``."""
+MISDATED_SPLIT_MAX_ROWS = 3
+"""Most rows between a recorded split and the inverse jump that closes a misdated adjustment."""
+_SPLIT_SCALED = ("close", "adj_close", "dividends", "capital_gains")
+
+
+@dataclass(frozen=True)
+class MisdatedSplit:
+    """A recorded split whose adjustment the source applied ``rows`` sessions too early.
+
+    Rows ``start`` to ``stop - 1`` (positions) are divided by ``ratio`` once more than the rest of
+    the history: the adjusted price falls by the split ratio on the split row and jumps back by
+    it on row ``stop``.
+    """
+
+    start: int
+    stop: int
+    ratio: float
+
+    @property
+    def rows(self) -> int:
+        return self.stop - self.start
+
+
+def find_misdated_splits(frame: pd.DataFrame) -> list[MisdatedSplit]:
+    """Recorded splits whose adjustment is out of place in ``frame`` (canonical columns).
+
+    A correctly adjusted history shows no jump on a split row (Close and Adj Close are on one
+    basis). The pattern found here is a fall of the split ratio on the split row (``ln g`` within
+    ``MISDATED_SPLIT_LOG_TOL`` of ``-ln s``) followed, within ``MISDATED_SPLIT_MAX_ROWS`` rows, by
+    a rise of the same ratio. A split whose ratio is too close to 1 to tell from a normal day
+    (``abs(ln s) < 2 * tol``) is never matched. Pure: ``frame`` is not mutated.
+    """
+    if "splits" not in frame.columns or len(frame) < 3:
+        return []
+    adj = frame["adj_close"].to_numpy(dtype=np.float64)
+    splits = frame["splits"].to_numpy(dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        log_g = np.log(adj[1:] / adj[:-1])  # log_g[i - 1] is the move into row i
+    found: list[MisdatedSplit] = []
+    for t in np.flatnonzero(np.isfinite(splits) & (splits > 0) & (splits != 1.0)):
+        if t == 0:
+            continue
+        ratio = float(splits[t])
+        log_s = math.log(ratio)
+        if abs(log_s) < 2.0 * MISDATED_SPLIT_LOG_TOL:
+            continue
+        fall = log_g[t - 1]
+        if not np.isfinite(fall) or abs(fall + log_s) >= MISDATED_SPLIT_LOG_TOL:
+            continue
+        for k in range(t + 1, min(t + MISDATED_SPLIT_MAX_ROWS, len(adj) - 1) + 1):
+            rise = log_g[k - 1]
+            if np.isfinite(rise) and abs(rise - log_s) < MISDATED_SPLIT_LOG_TOL:
+                found.append(MisdatedSplit(int(t), int(k), ratio))
+                break
+    return found
+
+
+def realign_misdated_splits(frame: pd.DataFrame) -> tuple[pd.DataFrame, tuple[date, ...]]:
+    """Put the rows of every misdated split adjustment back on the history's basis.
+
+    Close, Adj Close and the distribution columns of rows ``start`` to ``stop - 1`` of each
+    ``find_misdated_splits`` match are multiplied by the split ratio, which removes the false fall
+    and rise and leaves every other row unchanged. Returns the new frame (the input is not
+    mutated) and the split dates that were realigned, for the audit to report.
+    """
+    matches = find_misdated_splits(frame)
+    if not matches:
+        return frame, ()
+    out = frame.copy()
+    columns = [c for c in _SPLIT_SCALED if c in out.columns]
+    for m in matches:
+        for column in columns:
+            values = out[column].to_numpy(dtype=np.float64).copy()
+            values[m.start : m.stop] *= m.ratio
+            out[column] = values
+    dates = tuple(pd.Timestamp(frame.index[m.start]).date() for m in matches)
+    return out, dates
+
+
 def normalize_frame(
     raw: pd.DataFrame, ticker: str, now_utc: datetime
-) -> tuple[pd.DataFrame, tuple[date, ...]]:
+) -> tuple[pd.DataFrame, tuple[date, ...], tuple[date, ...]]:
     """Turn a raw yfinance frame into the canonical frame (see PriceHistory).
 
-    Returns the frame and the dates that the source delivered more than once (first bar kept).
+    Returns the frame, the dates that the source delivered more than once (first bar kept) and
+    the split dates whose misdated adjustment was realigned (``realign_misdated_splits``).
     """
     # yfinance logs (does not raise) for unknown/delisted symbols and returns an empty frame.
     if raw.empty:
@@ -419,10 +506,18 @@ def normalize_frame(
     if frame.empty or frame["close"].isna().all() or frame["adj_close"].isna().all():
         raise PriceDataError(f"Price data for {ticker!r} is empty or all-NaN")
 
-    # NOTE: Yahoo's Close is ALREADY split-adjusted. Never multiply by `splits`; that column
-    # is only used by the audit to detect a missing split adjustment.
+    # NOTE: Yahoo's Close is ALREADY split-adjusted. Never multiply by `splits` across the whole
+    # history; the column is used by the audit, and by the realignment below only where the
+    # adjustment visibly landed a few sessions early (a fall and a rise of the split ratio).
     order = [c for c in _COLUMN_ORDER if c in frame.columns]
-    return frame[order].astype("float64"), duplicates
+    frame, realigned = realign_misdated_splits(frame[order].astype("float64"))
+    if realigned:
+        logger.warning(
+            "%s: split adjustment applied early on %s; realigned, reported by the audit",
+            ticker,
+            ", ".join(d.isoformat() for d in realigned),
+        )
+    return frame, duplicates, realigned
 
 
 def _download_info(ticker: str) -> Mapping[str, object]:
@@ -624,6 +719,8 @@ class YFinanceProvider:
             duplicates = tuple(date.fromisoformat(d) for d in dup_raw.split(",") if d)
             full_raw = str(frame.attrs.get("full_downloaded_at", ""))
             full_at = datetime.fromisoformat(full_raw) if full_raw else None
+            realigned_raw = str(frame.attrs.get("realigned_splits", ""))
+            stored = {date.fromisoformat(d) for d in realigned_raw.split(",") if d}
             frame.attrs = {}
             if not isinstance(frame.index, pd.DatetimeIndex) or "adj_close" not in frame.columns:
                 raise ValueError("unexpected cache layout")
@@ -631,7 +728,12 @@ class YFinanceProvider:
             logger.warning("Unreadable price cache %s; refetching", path.name, exc_info=True)
             return None
         logger.info("Price cache hit for %s", ticker)
-        return PriceHistory(ticker, frame, fetched_at, SOURCE_YFINANCE, duplicates, full_at)
+        # A cache written before the realignment existed is realigned on read (idempotent).
+        frame, found = realign_misdated_splits(frame)
+        realigned = tuple(sorted(stored | set(found)))
+        return PriceHistory(
+            ticker, frame, fetched_at, SOURCE_YFINANCE, duplicates, full_at, realigned
+        )
 
     def _store(
         self,
@@ -641,6 +743,7 @@ class YFinanceProvider:
         now_utc: datetime,
         path: Path,
         full_at: datetime | None,
+        realigned: tuple[date, ...] = (),
     ) -> None:
         """Write ``frame`` as the cache of ``symbol`` for ``path``'s day; failures are logged.
 
@@ -651,6 +754,7 @@ class YFinanceProvider:
         if full_at is not None:
             to_store.attrs["full_downloaded_at"] = full_at.isoformat()
         to_store.attrs["duplicate_dates"] = ",".join(d.isoformat() for d in duplicates)
+        to_store.attrs["realigned_splits"] = ",".join(d.isoformat() for d in realigned)
         try:
             _atomic_write_parquet(to_store, path)
             self._cleanup_old(symbol, keep=path)
@@ -660,9 +764,9 @@ class YFinanceProvider:
     def _normalize_and_store(
         self, raw: pd.DataFrame, symbol: str, now_utc: datetime, path: Path
     ) -> PriceHistory:
-        frame, duplicates = normalize_frame(raw, symbol, now_utc)
-        self._store(frame, duplicates, symbol, now_utc, path, now_utc)
-        return PriceHistory(symbol, frame, now_utc, SOURCE_YFINANCE, duplicates, now_utc)
+        frame, duplicates, realigned = normalize_frame(raw, symbol, now_utc)
+        self._store(frame, duplicates, symbol, now_utc, path, now_utc, realigned)
+        return PriceHistory(symbol, frame, now_utc, SOURCE_YFINANCE, duplicates, now_utc, realigned)
 
     def fetch(self, ticker: str) -> PriceHistory:
         symbol = validate_ticker(ticker)
@@ -1012,8 +1116,10 @@ class YFinanceProvider:
         def finish(raw: pd.DataFrame) -> PriceHistory:
             if raw.empty:  # no new bar: legitimate, the cache is already complete
                 return PriceHistory(symbol, prior.frame.iloc[0:0], now_utc, SOURCE_YFINANCE)
-            frame, duplicates = normalize_frame(raw, symbol, now_utc)
-            return PriceHistory(symbol, frame, now_utc, SOURCE_YFINANCE, duplicates)
+            frame, duplicates, realigned = normalize_frame(raw, symbol, now_utc)
+            return PriceHistory(
+                symbol, frame, now_utc, SOURCE_YFINANCE, duplicates, realigned_splits=realigned
+            )
 
         outcome = self._download_one(
             symbol, now_utc, settings, limiter, breaker, request=request, finish=finish
@@ -1025,14 +1131,23 @@ class YFinanceProvider:
         if not fresh.frame.empty and rebased(prior.frame, fresh.frame):
             logger.info("%s: adjusted prices were rebased; downloading the full history", symbol)
             return self._refresh_with_fallback(symbol, prior, now_utc, settings, limiter, breaker)
-        merged = merge_histories(prior.frame, fresh.frame)
+        merged, found = realign_misdated_splits(merge_histories(prior.frame, fresh.frame))
         duplicates = tuple(sorted(set(prior.duplicate_dates) | set(fresh.duplicate_dates)))
+        realigned = tuple(
+            sorted(set(prior.realigned_splits) | set(fresh.realigned_splits) | set(found))
+        )
         full_at = prior.full_downloaded_at
         self._store(
-            merged, duplicates, symbol, now_utc, self._cache_path(symbol, now_utc.date()), full_at
+            merged,
+            duplicates,
+            symbol,
+            now_utc,
+            self._cache_path(symbol, now_utc.date()),
+            full_at,
+            realigned,
         )
         return HistoryRefresh(
-            PriceHistory(symbol, merged, now_utc, SOURCE_YFINANCE, duplicates, full_at),
+            PriceHistory(symbol, merged, now_utc, SOURCE_YFINANCE, duplicates, full_at, realigned),
             "incremental",
         )
 

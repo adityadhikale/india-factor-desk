@@ -37,7 +37,7 @@ from factordesk.analytics.world_beta import (
     compare_betas,
     single_factor_beta,
 )
-from factordesk.data.audit import AuditFinding, audit_prices, calendar_for_ticker
+from factordesk.data.audit import AuditFinding, audit_history, touches_window
 from factordesk.data.prices import (
     IncrementalPriceProvider,
     PriceDataError,
@@ -235,11 +235,8 @@ def _proxy_block(
     if history is None:
         return block("failed", _UNAVAILABLE[key])
     try:
-        audit = audit_prices(
-            history.frame,
-            duplicate_dates=history.duplicate_dates,
-            calendar=calendar_for_ticker(history.ticker),
-        )
+        audited = history if bench.audit_history is None else _unique(bench.audit_history)
+        audit = audit_history(audited)
         warnings = [f.message for f in audit.findings if f.severity == "warn"]
         errors = [f for f in audit.findings if f.severity == "error"]
         overlap = align_overlap(ctx.sample, ctx.subject.calendar, history)
@@ -315,19 +312,8 @@ def _days_used(bench_index: pd.DatetimeIndex, overlap: Overlap) -> tuple[date, d
 
 
 def _touches(finding: AuditFinding, used: tuple[date, date] | None) -> bool:
-    """True when an audit error can change a return used by the beta.
-
-    An error with no date cannot be placed, so it counts. A calendar-year drift is stamped on the
-    last row of its year and spoils that whole year.
-    """
-    if not finding.dates:
-        return True
-    if used is None:
-        return False
-    first, last = used
-    if finding.code == "calendar_year_drift":
-        return any(first.year <= d.year <= last.year for d in finding.dates)
-    return any(first <= d <= last for d in finding.dates)
+    """True when an audit error can change a return used by the beta (``touches_window``)."""
+    return touches_window(finding, used)
 
 
 def _unique(history: PriceHistory) -> PriceHistory:

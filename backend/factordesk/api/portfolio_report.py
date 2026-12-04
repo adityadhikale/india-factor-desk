@@ -36,6 +36,7 @@ from factordesk.api.portfolio_models import (
     PortfolioTree,
     load_library,
 )
+from factordesk.data.audit import audit_history, errors_in_window
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.data.prices import (
     BatchPriceProvider,
@@ -627,6 +628,33 @@ def backtest_portfolio(
     return _subject(plan, bt, common.calendar, currency), summary
 
 
+def check_holding_audits(
+    histories: Mapping[str, PriceHistory],
+    local_histories: Mapping[str, PriceHistory] | None,
+    window: tuple[date, date],
+) -> None:
+    """Refuse the backtest when a holding's prices have audit errors inside ``window``.
+
+    Each holding is audited on its unconverted history when there is one. A holding with errors
+    would feed false returns into the portfolio, so the run stops and names it.
+    """
+    bad: list[str] = []
+    for ticker, history in histories.items():
+        native = (local_histories or {}).get(ticker, history)
+        errors = errors_in_window(audit_history(native), window)
+        if errors:
+            bad.append(f"{ticker} ({', '.join(sorted({e.code for e in errors}))})")
+    if bad:
+        raise ApiException(
+            "invalid_portfolio",
+            "The price history of "
+            + ", ".join(bad)
+            + " has audit errors inside the backtest window, so the portfolio returns cannot be "
+            "trusted.",
+            "Replace or remove that holding, or check its prices in a ticker report.",
+        )
+
+
 def build_portfolio_report(
     plan: PortfolioPlan,
     histories: dict[str, PriceHistory],
@@ -669,6 +697,7 @@ def build_portfolio_report(
     own = eur or factor_set != "us"
     rf = usd_rf if own and usd_rf is not None else factor_frame[RF_COLUMN]
     subject, summary = backtest_portfolio(plan, histories, rf, ctx, listings, local_histories)
+    check_holding_audits(histories, local_histories, (summary.window_start, summary.window_end))
     if ctx is not None and eur:
         _note_hedges(plan, ctx, listings or {})
     cov = ranges.Coverage(

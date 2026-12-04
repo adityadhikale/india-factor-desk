@@ -52,6 +52,10 @@ class WorldBenchmarkInput:
     history: PriceHistory | None
     unavailable_reason: str | None = None
     note: str | None = None
+    audit_history: PriceHistory | None = None
+    """The unconverted history when ``history`` was converted to the reference currency. The
+    audit runs on it: a conversion breaks the link between Close, Adj Close and each dividend,
+    so the converted frame would fail the distribution checks on every ex-date."""
 
 
 USD_CASH_LEAF = "usd_cash"

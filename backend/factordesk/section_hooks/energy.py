@@ -33,7 +33,7 @@ from factordesk.analytics.energy import (
 from factordesk.analytics.macro import TooFewRowsError
 from factordesk.analytics.sample import DegenerateInputError
 from factordesk.data.fred import BRENT_SERIES, HENRY_HUB_SERIES, FredError, load_fred_series
-from factordesk.data.prices import PriceProvider, collapse_duplicate_dates
+from factordesk.data.prices import PriceProvider
 from factordesk.report.base import SampleInfo, Status
 from factordesk.report.sections.energy import (
     EUR_MODEL_NOTE,
@@ -52,8 +52,8 @@ from factordesk.section_hooks.context import (
     EnergyInput,
     SectionContext,
     SeriesInput,
-    WorldBenchmarkInput,
 )
+from factordesk.section_hooks.macro import LEG_AUDIT_FAILED, audited_levels
 from factordesk.section_hooks.world_beta import load_world_benchmark
 
 logger = logging.getLogger(__name__)
@@ -116,13 +116,6 @@ def _info(
 def _first_date(series: pd.Series) -> date | None:
     finite = series.where(series > 0).dropna()
     return None if finite.empty else pd.Timestamp(finite.index[0]).date()
-
-
-def _carbon_levels(bench: WorldBenchmarkInput) -> pd.Series | None:
-    if bench.history is None:
-        return None
-    frame, _ = collapse_duplicate_dates(bench.history.frame)
-    return frame["adj_close"].astype("float64")
 
 
 def _legs(levels: dict[str, pd.Series | None], euro: bool = False) -> list[EnergyLeg]:
@@ -258,7 +251,8 @@ def build_energy(ctx: SectionContext) -> EnergySection | None:
             }
         )
 
-    carbon = _carbon_levels(energy.carbon)
+    rejected: dict[str, str] = {}
+    carbon = audited_levels(energy.carbon, ctx, rejected)
     legs = _legs(
         {
             BRENT_SERIES: energy.oil.levels,
@@ -295,7 +289,11 @@ def build_energy(ctx: SectionContext) -> EnergySection | None:
     except Exception as exc:  # any other error: the section says so, the report still builds
         logger.warning("energy section failed", exc_info=True)
         return block("failed", f"The energy regression could not be computed ({exc}).", legs)
-    return block("ok", None, legs, result=result, carbon_note=result.carbon_note)
+    note = result.carbon_note
+    if rejected:
+        ticker, codes = next(iter(rejected.items()))
+        note = LEG_AUDIT_FAILED.format(ticker=ticker, codes=codes)
+    return block("ok", None, legs, result=result, carbon_note=note)
 
 
 __all__ = ["build_energy", "load_energy_input", "load_fred_levels"]

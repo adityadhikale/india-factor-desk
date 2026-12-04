@@ -47,6 +47,16 @@ describe("SummaryPanel", () => {
     expect(cells("Beta to ACWI")).toEqual(["+0.93", "Clear evidence"]);
   });
 
+  it("hides every figure when the price audit found errors", () => {
+    const bad = structuredClone(full);
+    bad.data.audit_status = "errors";
+    const { container } = render(<SummaryPanel report={bad} />);
+    for (const label of ["Annualised return", "Alpha (annual)", "R²", "Market beta (five-factor)"]) {
+      const cells = Array.from(rowOf(container, label).querySelectorAll("td")).map((td) => td.textContent);
+      expect(cells, label).toEqual(["–", "Not shown"]);
+    }
+  });
+
   it("colours only returns, Sharpe, drawdown and alpha; betas stay neutral", () => {
     const { container } = render(<SummaryPanel report={full} />);
     const valueClass = (label: string) => rowOf(container, label).querySelector("td")?.className ?? "";

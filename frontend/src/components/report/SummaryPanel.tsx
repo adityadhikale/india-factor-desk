@@ -4,6 +4,7 @@ import { dateLong, pct, signed, tstat } from "../../format";
 import { useShowStats } from "../../state/stats";
 import {
   alphaReading,
+  auditErrors,
   betaReading,
   drawdownReading,
   pctRange,
@@ -41,6 +42,17 @@ interface Row {
 
 const DASH = "–";
 const NO_TEST: Reading = { word: DASH, evidence: "none" };
+/** Shown in place of every figure when the price audit found errors: one bad row can dominate them. */
+const HIDDEN: Reading = {
+  word: "Not shown",
+  evidence: "none",
+  note: "The price audit found errors, so these figures are not shown; see Data and audit.",
+};
+
+/** Every figure replaced by a dash and the "Not shown" reading (price audit errors). */
+function maskedRows(rows: Row[]): Row[] {
+  return rows.map((r) => ({ ...r, value: null, t: null, interval: null, reading: HIDDEN }));
+}
 
 /** Label and one-line explanation of every metric. */
 const METRIC = {
@@ -237,6 +249,8 @@ export function SummaryPanel({ report }: ReportPanelProps) {
   const { actual_start: start, actual_end: end } = report.data;
   const period = start && end ? `${dateLong(start)} to ${dateLong(end)}. ` : "";
   const reasons = [...(perf.reason ? [perf.reason] : []), ...model.reasons];
+  const hide = auditErrors(report);
+  const shown = (rows: Row[]): Row[] => (hide ? maskedRows(worded(rows)) : worded(rows));
   return (
     <Panel
       id="summary"
@@ -275,8 +289,8 @@ export function SummaryPanel({ report }: ReportPanelProps) {
         </ul>
       ) : null}
       <div className="sum-tables">
-        <KvTable id="sum-perf" title="Performance" rows={worded(perf.rows)} stats={stats} />
-        <KvTable id="sum-model" title="Factor model" rows={worded(model.rows)} stats={stats} />
+        <KvTable id="sum-perf" title="Performance" rows={shown(perf.rows)} stats={stats} />
+        <KvTable id="sum-model" title="Factor model" rows={shown(model.rows)} stats={stats} />
       </div>
       {reasons.length > 0 ? (
         <p className="sum-reason" role="note">

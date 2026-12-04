@@ -49,6 +49,10 @@ _STATUS: dict[ErrorCode, int] = {
     "invalid_portfolio": 422,
 }
 
+BSE_SHORT_HISTORY_ACTION = (
+    "Yahoo's history for BSE (.BO) listings is often short; try the NSE listing (.NS) of the "
+    "same company, or a longer range."
+)
 _MAX_ECHO = 120
 """Longest request text echoed back in a message."""
 
@@ -133,7 +137,9 @@ def to_api_exception(exc: BaseException, ticker: str | None = None) -> ApiExcept
             f"{who} has {exc.n} trading days in this range that line up with the factor "
             f"data; at least {exc.required} (about two years) are needed"
             + (f": {exc.detail}." if exc.detail else "."),
-            "Choose a longer range or Full history.",
+            BSE_SHORT_HISTORY_ACTION
+            if who.upper().endswith(".BO")
+            else "Choose a longer range or Full history.",
         )
     if isinstance(exc, DegenerateInputError):
         return ApiException(

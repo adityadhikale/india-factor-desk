@@ -26,10 +26,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from factordesk.analytics.sample import MIN_OBS
+from factordesk.analytics.sample import MIN_OBS, InsufficientHistoryError
 from factordesk.api import service as service_module
 from factordesk.api.deps import AppDeps
-from factordesk.api.errors import ApiException
+from factordesk.api.errors import BSE_SHORT_HISTORY_ACTION, ApiException, to_api_exception
 from factordesk.api.main import create_app
 from factordesk.api.openapi_dump import openapi_text
 from factordesk.api.ranges import (
@@ -45,7 +45,7 @@ from factordesk.api.ranges import (
 from factordesk.api.service import ReportService, SingleFlight
 from factordesk.data import factors as factors_module
 from factordesk.data.factors import FactorDataError, FactorDownloadError, FactorStatus
-from factordesk.data.prices import PriceDataError, PriceHistory
+from factordesk.data.prices import PriceDataError, PriceHistory, Security
 from factordesk.pipeline import assemble_report
 from factordesk.report.render_html import render_report_html
 from factordesk.report.schema import RANGE_PRESETS, ApiError, FactorReport, RangeOptions
@@ -589,6 +589,44 @@ def test_provider_failures_become_api_errors(
     if code == "unknown_ticker":
         assert error.message == "No prices were returned for XYZ."
         assert error.action == "Check the ticker symbol."
+
+
+class _UnknownSymbolProvider(GatedProvider):
+    """Yahoo's answer for a symbol it does not know: a NONE record and no prices."""
+
+    def fetch_security(self, ticker: str) -> Security:
+        return Security(quote_type="NONE")
+
+
+@pytest.mark.parametrize("suffix", ["", "/ranges"])
+def test_an_unknown_indian_symbol_is_unknown_ticker_not_a_currency_error(
+    tmp_path: Path, suffix: str
+) -> None:
+    # Review WP1e: the listing check ran before the prices and blamed a missing quote currency.
+    w = make_world(tmp_path)
+    provider = _UnknownSymbolProvider(w.history)
+    provider.error = PriceDataError("no data")
+    deps = AppDeps(
+        price_provider=provider,
+        load_factors=w.factors.load,
+        factor_status=w.factors.read_status,
+        now=lambda: NOW,
+        data_dir=tmp_path,
+        static_dir=None,
+    )
+    with serve(create_app(deps)) as client:
+        error = assert_api_error(
+            client.get(f"/api/report/NOTAREALCO.NS{suffix}"), 404, "unknown_ticker"
+        )
+    assert error.message == "No prices were returned for NOTAREALCO.NS."
+
+
+def test_a_short_bse_history_suggests_the_nse_listing() -> None:
+    error = to_api_exception(InsufficientHistoryError(120, 500), "RELIANCE.BO")
+    assert error.action == BSE_SHORT_HISTORY_ACTION
+    assert ".NS" in error.action
+    other = to_api_exception(InsufficientHistoryError(120, 500), "RELIANCE.NS")
+    assert other.action == "Choose a longer range or Full history."
 
 
 @pytest.mark.parametrize(
