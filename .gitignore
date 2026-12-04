@@ -30,3 +30,8 @@ frontend/playwright-report/
 
 # The built page copied into the package by "npm run build:package"; the wheel carries it
 backend/factordesk/web/
+
+# Local working notes and editor/agent settings; never pushed
+/docs/HANDOFF.md
+/docs/INDIA_FACTOR_PLAN.md
+.claude/
