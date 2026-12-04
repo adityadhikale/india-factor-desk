@@ -164,7 +164,7 @@ export function buildRowOption(block: RollingBlockData, row: RollingRowData, tok
       borderWidth: 1,
       padding: [3, 8],
       textStyle: { color: tokens.ink, fontFamily: tokens.sans, fontSize: CHART_FONT_PX },
-      extraCssText: "box-shadow:none;",
+      extraCssText: "border-radius:6px;box-shadow:var(--shadow-sm);",
       axisPointer: { type: "line", lineStyle: { color: tokens.ink3, width: 1 } },
       position: (point: number[], _p: unknown, _d: unknown, _r: unknown, size: { contentSize: number[]; viewSize: number[] }) => [
         point[0]! > size.viewSize[0]! / 2 ? point[0]! - size.contentSize[0]! - 10 : point[0]! + 10,

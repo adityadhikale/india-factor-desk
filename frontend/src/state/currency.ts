@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
  * Choosing a currency writes the storage, and puts `ccy=EUR` in the URL (USD is the default, so a
  * USD choice clears the parameter).
  */
+import { isIndiaSet } from "./factorSet";
 import type { FactorSet } from "./factorSet";
 
 export const CURRENCIES = ["INR", "USD", "EUR"] as const;
@@ -13,7 +14,7 @@ export type Currency = (typeof CURRENCIES)[number];
 export const DEFAULT_CURRENCY: Currency = "INR";
 
 export function defaultCurrencyForSet(set: FactorSet): Currency {
-  return set === "india" ? "INR" : "USD";
+  return isIndiaSet(set) ? "INR" : "USD";
 }
 
 /** `localStorage` key of the last choice. */

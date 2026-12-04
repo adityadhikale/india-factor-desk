@@ -1,17 +1,14 @@
-/* Design tokens of dashboard v2 (prototype v4a, owner approval 2026-11-19; README-v4 and
-   docs/design/report-design.md rev 3). Light is the base set; a dark set of every colour token follows
-   it. The only file that may contain colour literals.
+/* Design tokens of the CREST Factor Desk (redesign 2026-12, on the Phase 6 palette: about 80% white
+   with one deep navy accent, Plus Jakarta Sans). Light only. The only file that may contain colour
+   literals; the shadows and the frosted top bar below are tints of the same navy and white.
 
-   Theme: `<html data-theme="light|dark">` is the user's choice. Without the attribute the dark set
-   follows `prefers-color-scheme`. Print is always light. The two dark blocks hold the same
-   declarations (a test checks it). Dark keeps the meaning of every colour (positive, negative,
-   caution, accent) with lighter shades: text 4.5:1 and chart lines and controls 3:1 (a test checks it).
-
-   Shape rule: panels and the analysis bar 8 px | inputs, buttons, nav items, segmented control
-   and type badge 6 px | segmented inner items 4 px | chart marks 2 px | switch track and thumb
-   fully round | everything else square. One 1 px border per box, no shadow.
-   Type (IBM Plex Sans, tabular lining numerals): 14 captions and table headers | 15 body and
-   tables | 16 sub-heads | 18 panel titles | 22 key figures | 26 page title. Nothing under 14 px. */
+   Shape: panels 12 px | inputs, buttons, nav items and segmented tracks 8 px | segmented inner items
+   6 px | chart marks 2 px | switch track and thumb fully round. A panel is a white card on the soft
+   canvas: one hairline plus a faint navy shadow.
+   Type (Plus Jakarta Sans, tabular lining numerals): 12 captions and table headers | 13 body and
+   tables | 14 sub-heads | 16 panel titles | 22 key figures | 28 page title. Nothing under 12 px.
+   Motion: one strong ease-out for enter and press, an ease-in-out for things that move on screen,
+   150 to 200 ms; only transform, opacity and colour change. */
 
 :root {
   color-scheme: light;
@@ -89,17 +86,19 @@
   --fs-body: 13px;
   --fs-sub: 14px;
   --fs-panel: 16px;
-  --fs-kpi: 20px;
-  --fs-title: 24px;
+  --fs-kpi: 22px;
+  --fs-title: 28px;
+  --fs-display: 34px;
+  --fs-hero: 46px;
   --fs-1: var(--fs-cap);
   --fs-2: var(--fs-body);
   --fs-3: var(--fs-panel);
   --fs-4: var(--fs-kpi);
   --fs-5: var(--fs-title);
   /* shape */
-  --r-panel: 8px;
-  --r-control: 6px;
-  --r-inner: 4px;
+  --r-panel: 12px;
+  --r-control: 8px;
+  --r-inner: 6px;
   --r-mark: 2px;
   --r-round: 999px;
   /* space */
@@ -110,28 +109,39 @@
   --s-5: 24px;
   --s-6: 32px;
   --s-7: 48px;
-  --gap: 16px;
-  --pad-x: 20px;
-  --pad-y: 16px;
+  --gap: 20px;
+  --pad-x: 24px;
+  --pad-y: 20px;
   --side-w: clamp(300px, 22vw, 320px);
-  --page-x: 24px;
+  --page-x: 32px;
   --canvas-max: 1680px;
   --row-h: 36px;
   --row: 44px;
   --label-w: 176px;
   --num-w: 92px;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 160ms;
   --dur-fast: 150ms;
   --dur: 200ms;
-  --stagger: 60ms;
+  --stagger: 50ms;
+  /* depth: faint navy shadows instead of heavier borders */
+  --canvas: var(--soft);
+  --topbar-h: 56px;
+  --frost: rgb(255 255 255 / 0.82);
+  --shadow-xs: 0 1px 2px rgb(11 22 44 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(11 22 44 / 0.04), 0 4px 12px -4px rgb(11 22 44 / 0.06);
+  --shadow-md: 0 2px 6px rgb(11 22 44 / 0.06), 0 12px 32px -8px rgb(11 22 44 / 0.16);
+  --ring: 0 0 0 4px rgb(16 42 92 / 0.12);
 }
 
 @media (max-width: 899px) {
-  :root { --page-x: 16px; }
+  :root { --page-x: 16px; --fs-hero: 38px; --gap: 16px; --pad-x: 18px; --pad-y: 16px; }
 }
 
 @media (max-width: 719px) {
-  :root { --fs-title: 22px; --pad-x: 14px; --pad-y: 14px; --gap: 12px; }
+  :root { --fs-title: 24px; --fs-display: 28px; --fs-hero: 32px; --pad-x: 14px; --pad-y: 14px; --gap: 12px; }
 }
 
 /* print: a white page and the narrower label columns of A4 */

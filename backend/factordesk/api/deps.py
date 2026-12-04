@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from factordesk.data.amfi import AmfiFundHistory, AmfiScheme
     from factordesk.section_hooks.context import (
         EnergyInput,
+        IndiaMacroInput,
         MacroInput,
         SectionInputs,
         WorldBenchmarkInput,
@@ -72,10 +73,16 @@ class AppDeps:
     load_europe_benchmark: Callable[[], WorldBenchmarkInput] | None = None
     """The IEUR history of the Europe block of the world beta, refreshed like the ACWI one.
     Never raises. ``None``: not wired, so the Europe block is null."""
+    load_india_benchmark: Callable[[], WorldBenchmarkInput] | None = None
+    """The Nifty 50 (^NSEI) history of the India block of the world beta. Never raises."""
+    load_em_benchmark: Callable[[], WorldBenchmarkInput] | None = None
+    """The MSCI EM (EEM) history of the EM block of the world beta. Never raises."""
     load_macro: Callable[[], MacroInput] | None = None
     """The fund histories and the dollar index of the macro section, refreshed like the world
     beta proxies (the dollar file is cached per day). Never raises. ``None``: not wired, so the
     macro section is not computed."""
+    load_india_macro: Callable[[], IndiaMacroInput] | None = None
+    """India macro legs (Gold ETF, Brent, INR/USD, 10Y G-Sec). Never raises."""
     load_energy: Callable[[], EnergyInput] | None = None
     """Brent, Henry Hub and KRBN of the energy section, refreshed like the macro funds (the FRED
     files are cached per day). Never raises. ``None``: not wired, so the energy section is not
@@ -92,6 +99,9 @@ class AppDeps:
     """Optional status lookup for non-US factor sets."""
     refresh_set: Callable[[FactorSet, datetime], None] | None = None
     """Optional forced refresh for non-US factor sets."""
+    load_nowcast_monthly: Callable[[datetime], pd.DataFrame] | None = None
+    """The monthly India nowcast frame (``data.india_nowcast``) for uploaded track records.
+    ``None``: not wired, so a monthly upload on the nowcast set is refused."""
     load_schemes: Callable[[datetime], list[AmfiScheme]] | None = None
     """AMFI scheme master loader for ``GET /api/funds``."""
     load_fund: Callable[[str, datetime], AmfiFundHistory] | None = None
@@ -130,7 +140,19 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
 
         return load_india("daily", data_dir=data_dir, now=now)
 
+    def load_nowcast(frequency: Literal["daily", "monthly"], now: datetime) -> pd.DataFrame:
+        from factordesk.data.india_nowcast import load_india_nowcast
+
+        return load_india_nowcast(frequency, provider=price_provider, data_dir=data_dir, now=now)
+
+    def load_nowcast_daily(now: datetime) -> pd.DataFrame:
+        return load_nowcast("daily", now)
+
     def set_status_fn(factor_set: FactorSet, now: datetime) -> FactorStatus | None:
+        if factor_set == "india_nowcast":
+            from factordesk.data.india_nowcast import nowcast_status
+
+            return nowcast_status("daily", data_dir=data_dir, now=now)
         if factor_set == "us":
             return factor_status(data_dir=data_dir, now=now)
         if factor_set == "india":
@@ -140,7 +162,13 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         return None
 
     def refresh_set_fn(factor_set: FactorSet, now: datetime) -> None:
-        if factor_set == "india":
+        if factor_set == "india_nowcast":
+            from factordesk.data.india_nowcast import load_india_nowcast
+
+            load_india_nowcast(
+                "daily", provider=price_provider, refresh=True, data_dir=data_dir, now=now
+            )
+        elif factor_set == "india":
             from factordesk.data.iima import load_india
 
             load_india("daily", refresh=True, data_dir=data_dir, now=now)
@@ -190,10 +218,27 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
 
         return load_world_benchmark(price_provider, EUROPE_TICKER)
 
+    def india_benchmark() -> WorldBenchmarkInput:
+        from factordesk.analytics.world_beta import NIFTY50_TICKER
+        from factordesk.section_hooks.world_beta import load_world_benchmark
+
+        return load_world_benchmark(price_provider, NIFTY50_TICKER)
+
+    def em_benchmark() -> WorldBenchmarkInput:
+        from factordesk.analytics.world_beta import EM_TICKER
+        from factordesk.section_hooks.world_beta import load_world_benchmark
+
+        return load_world_benchmark(price_provider, EM_TICKER)
+
     def macro() -> MacroInput:
         from factordesk.section_hooks.macro import load_macro_input
 
         return load_macro_input(price_provider, data_dir=data_dir, now=utc_now())
+
+    def india_macro() -> IndiaMacroInput:
+        from factordesk.section_hooks.macro import load_india_macro_input
+
+        return load_india_macro_input(price_provider, data_dir=data_dir, now=utc_now())
 
     def energy() -> EnergyInput:
         from factordesk.section_hooks.energy import load_energy_input
@@ -221,10 +266,18 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         load_section_inputs=section_inputs,
         load_world_benchmark=world_benchmark,
         load_europe_benchmark=europe_benchmark,
+        load_india_benchmark=india_benchmark,
+        load_em_benchmark=em_benchmark,
         load_macro=macro,
+        load_india_macro=india_macro,
         load_energy=energy,
         load_ff6=load_ff6_daily,
-        load_set_frame={"europe": load_europe_ff6_daily, "india": load_india_daily},
+        load_set_frame={
+            "europe": load_europe_ff6_daily,
+            "india": load_india_daily,
+            "india_nowcast": load_nowcast_daily,
+        },
+        load_nowcast_monthly=lambda now: load_nowcast("monthly", now),
         set_status=set_status_fn,
         refresh_set=refresh_set_fn,
         load_schemes=load_schemes_fn,

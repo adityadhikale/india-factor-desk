@@ -180,9 +180,11 @@ export function priceOption(model: PriceModel, tokens: ChartTokens, { full }: Pr
       trigger: "axis",
       confine: true,
       backgroundColor: tokens.surface,
-      borderColor: tokens.axis,
+      borderColor: tokens.grid,
       borderWidth: 1,
-      padding: [6, 10],
+      padding: [8, 12],
+      transitionDuration: 0.15,
+      extraCssText: "border-radius:8px;box-shadow:var(--shadow-md);",
       textStyle: { color: tokens.ink, fontFamily: tokens.sans, fontSize: CHART_FONT_PX },
       axisPointer: { type: "line", lineStyle: { color: tokens.ink3, width: 1 } },
       formatter: (params: unknown) => {

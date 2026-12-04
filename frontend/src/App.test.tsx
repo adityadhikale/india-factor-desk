@@ -400,3 +400,18 @@ describe("factor data refresh", () => {
     ).toBeTruthy();
   });
 });
+
+describe("page layout", () => {
+  it("puts the ticker search and the currency in the top bar, and the mode, factor set and range in the sidebar", () => {
+    renderAt("/");
+    const topbar = document.querySelector("header.topbar") as HTMLElement;
+    const sidebar = document.querySelector("aside#sidebar") as HTMLElement;
+    expect(topbar.querySelector("#ticker-input")).not.toBeNull();
+    expect(sidebar.querySelector("#ticker-input")).toBeNull();
+    expect(within(topbar).getByRole("radio", { name: "INR" })).toBeTruthy();
+    expect(within(sidebar).getByRole("radio", { name: "Ticker" })).toBeTruthy();
+    expect(within(sidebar).getByRole("radiogroup", { name: "Factor set" })).toBeTruthy();
+    expect(within(sidebar).getByRole("radio", { name: "10Y" })).toBeTruthy();
+    expect(within(topbar).queryByRole("radio", { name: "Ticker" })).toBeNull();
+  });
+});

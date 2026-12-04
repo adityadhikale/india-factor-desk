@@ -149,6 +149,11 @@ def monthly_frame(
     """
     validate_model_for_set(model, factor_set)
     data_dir = runtime.deps.data_dir
+    if factor_set == "india_nowcast":
+        loader = runtime.deps.load_nowcast_monthly
+        if loader is None:
+            raise FactorError("the India nowcast factor set is not available")
+        return loader(now)
     if factor_set == "india":
         return load_india("monthly", data_dir=data_dir, now=now)
     try:

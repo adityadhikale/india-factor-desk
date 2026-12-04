@@ -300,11 +300,50 @@ the set"), and `HookSpec` factor-set dimension.
 - NSE trading calendar for the audit (`audit.py:454` uses Mon-Fri) and `prices.latest_completed_session`
   (New York only) made exchange-aware.
 
+**Phase 7 done (2026-12-03).** What landed:
+- `data/asset_class_library.json`: added 6 INR proxies (`LIQUIDBEES.NS`, `NIFTYBEES.NS`, `JUNIORBEES.NS`, `BANKBEES.NS`, `MON100.NS`, `GOLDBEES.NS`) with `currency: "INR"`.
+- `data/prices.py` & `data/audit.py`: added `is_indian_ticker`, `Asia/Kolkata` timezone in `latest_completed_session`, and `nse` trading calendar excluding fixed Indian holidays (`calendar_for_ticker`, wired in `pipeline.py` and `section_hooks/world_beta.py`).
+- Indian world beta: added `NIFTY50_TICKER` (`^NSEI`, price index) and `EM_TICKER` (`EEM`) to `analytics/world_beta.py`, `WorldBetaSection.{india,em}`, `section_hooks/world_beta.py`, `api/{deps,service}.py`, and `WorldBetaBody.tsx`.
+- Indian macro panel: added `INDIA_GSEC_SERIES` (`INDIRLTLT01STM`) and `INR_USD_SERIES` (`DEXINUS`) in `data/fred.py`, `MacroCode` expansion in `report/sections/macro.py`, `build_india_design`/`run_india_macro` in `analytics/macro.py`, `IndiaMacroInput` and `_build_india_macro` in `section_hooks/macro.py`, and `load_india_macro` in `api/{deps,service}.py`.
+- Regenerated `openapi.json` and `types.gen.ts`; added `tests/test_india_extras.py`.
+
 ## Phase 8: Own factor construction (later, separate workstream)
 - Build Indian SMB/HML/WML (and optionally RMW/CMA for an Indian FF5) from a stock universe with a
   fundamentals vendor (Prowess / Ace Equity / similar); validate against IIMA (correlation > 0.9 on the
   overlap) before use. Primary payoff: a **nowcast** that extends factors past the IIMA release date.
   Registers as another `FactorSetSpec` (e.g. `india_crest`) with no other code changes, thanks to Phase 1.
+
+**Phase 8 done (2026-12-03): hybrid proxy nowcast, set `india_nowcast`.** Owner decisions: proxy-based
+nowcast (no fundamentals vendor), hybrid build, and **only CAPM and FF3 run on nowcast rows** (Carhart
+and the alpha strip stop at the IIMA last date).
+- Feasibility (out-of-sample, train to 2024-12, test 2025): pure index/ETF proxies passed 0.9 only for
+  Mkt-RF; HML ~0.6, WML ~0 (momentum ETFs start 2021-22 and are long-only). Bottom-up sorts on the
+  ~750-stock NSE Nifty Total Market list lift SMB to ~0.87 daily / ~0.93 monthly; WML reaches only
+  ~0.75, so momentum is **not nowcast**.
+- `analytics/nowcast.py` (pure): 2x3 value-weighted size/momentum sort (`sort_factors`, 12-2 signal,
+  median size break, 30/70, a stock leaves its portfolio on a missing return), rate accrual from a
+  monthly rate known only after its month ends (`daily_rate_accrual`), OLS calibration with intercept
+  (`fit_calibration`/`predict`), last-252-row holdout scoring (`holdout_check`, pass at daily corr 0.9),
+  `build_nowcast` (library rows then nowcast rows, `Mom` NaN after the library) and `monthly_extension`.
+- `data/india_nowcast.py`: NSE list (`nsearchives.nseindia.com/.../ind_niftytotalmarket_list.csv`),
+  Yahoo share counts (`fast_info`, refreshed every 30 days), Yahoo prices through `fetch_many`, FRED
+  `INDIR3TIB01STM` for RF, market `^CRSLDX` (Nifty 500), HML spreads (NV20BEES, PSUBNKBEES, CPSEETF and
+  ten NSE sector indices minus `^NSEI`). Cached under `<data_dir>/factors/india_nowcast/`, rebuilt at
+  most once per completed NSE session.
+- `factor_sets.py`: `FactorSetSpec.region` and `.nowcast`, `default_model` (FF3 for the nowcast);
+  `== "india"` call sites now read the region, so the nowcast set also gets the Nifty 50 world beta and
+  the India macro panel. Report: `FactorReport.nowcast` (`NowcastInfo`, per-factor holdout checks).
+  API/CLI/upload/frontend wired (`fs=india_nowcast`, header shows "IIMA to ..., nowcast to ...").
+- Live build (2026-12-03): IIMA to 2025-12-31, nowcast 2026-01-02 to 2026-12-01; holdout daily
+  correlation Mkt-RF 0.97 (pass), SMB 0.89 (low confidence; 0.93 monthly), HML 0.66 (low confidence),
+  RF 0.99 (pass).
+- Also fixed: Phase 7's wrap `model_serializer` on `WorldBetaSection` collapsed its OpenAPI schema to a
+  bare object (the committed `openapi.json` was stale); replaced by `exclude_if` on `india`/`em`.
+- Known limits: today's constituent list (survivorship in the calibration history), market cap =
+  adjusted close x today's shares, HML has no book-value source. FRED's CSV endpoint hangs for the
+  project's `httpx` client (curl with the same agent works), which also affects the Phase 7 macro
+  panel. Fixed afterwards: `fred.py` uses the keyed API (`api.stlouisfed.org`) when `FRED_API_KEY` is
+  set, else the CSV endpoint.
 
 ## Phase 9: Docs, packaging, CI
 - README: India coverage, IIMA citation, data lag, INR, AMFI usage, licence caveat.

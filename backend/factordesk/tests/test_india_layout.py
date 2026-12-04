@@ -101,8 +101,10 @@ def _sample(n: int, seed: int, frequency: Frequency = "daily") -> AnalysisSample
 # ---------------------------------------------------------------------------- registry
 
 
-def test_registry_declares_three_sets_and_two_layouts() -> None:
-    assert list(FACTOR_SET_SPECS) == ["us", "europe", "india"]
+def test_registry_declares_four_sets_and_two_layouts() -> None:
+    assert list(FACTOR_SET_SPECS) == ["us", "europe", "india", "india_nowcast"]
+    nowcast = factor_set_spec("india_nowcast")
+    assert nowcast.layout is FF3_LAYOUT and nowcast.currency == "INR" and nowcast.nowcast
     india = factor_set_spec("india")
     assert india.layout is FF3_LAYOUT
     assert india.currency == "INR"

@@ -35,12 +35,21 @@ BENCHMARK_TICKER = "ACWI"
 EUROPE_TICKER = "IEUR"
 """Yahoo ticker of the Europe proxy: iShares Core MSCI Europe ETF, USD, US exchange, history from
 2014-06. A stand-in for the MSCI Europe index exactly as ``ACWI`` is for MSCI ACWI."""
+NIFTY50_TICKER = "^NSEI"
+"""Yahoo ticker of the India benchmark: Nifty 50 price index (INR; excludes dividends)."""
+EM_TICKER = "EEM"
+"""Yahoo ticker of the Emerging Markets proxy: iShares MSCI Emerging Markets ETF (USD)."""
 PROXIES: tuple[tuple[str, str, str], ...] = (
     ("world", BENCHMARK_TICKER, "MSCI ACWI"),
     ("europe", EUROPE_TICKER, "MSCI Europe"),
 )
 """The proxies of the world beta section as ``(key, Yahoo ticker, index it stands in for)``. The
 hook runs the same computation, cache and refresh for each."""
+INDIA_PROXIES: tuple[tuple[str, str, str], ...] = (
+    ("india", NIFTY50_TICKER, "Nifty 50 (price index)"),
+    ("em", EM_TICKER, "MSCI EM"),
+)
+"""Additional proxies for the India factor set: Nifty 50 price index and MSCI EM proxy."""
 MIN_OVERLAP = 252
 """Fewest common days with a result (one trading year); fewer is ``insufficient_data``."""
 EXACT_FIT_RELATIVE_SSR = 1e-20
@@ -194,6 +203,10 @@ WORDS: dict[Comparison, str] = _words("the world", "world")
 """The plain reading of the comparison; nothing is claimed beyond the intervals."""
 EUROPE_WORDS: dict[Comparison, str] = _words("Europe", "Europe")
 """The same three readings for the Europe proxy."""
+INDIA_WORDS: dict[Comparison, str] = _words("Nifty 50", "Nifty 50")
+"""The same three readings for the Nifty 50 index."""
+EM_WORDS: dict[Comparison, str] = _words("MSCI EM", "MSCI EM")
+"""The same three readings for the MSCI EM proxy."""
 
 
 def compare_betas(
@@ -214,9 +227,14 @@ def compare_betas(
 
 __all__ = [
     "BENCHMARK_TICKER",
+    "EM_TICKER",
+    "EM_WORDS",
     "EUROPE_TICKER",
     "EUROPE_WORDS",
+    "INDIA_PROXIES",
+    "INDIA_WORDS",
     "MIN_OVERLAP",
+    "NIFTY50_TICKER",
     "PROXIES",
     "WORDS",
     "BetaEstimate",

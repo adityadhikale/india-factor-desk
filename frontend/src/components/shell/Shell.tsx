@@ -108,7 +108,7 @@ export function Shell({ sidebar, topNav, report, ticker = null, currency, factor
         </button>
         <span className="mark flex items-baseline gap-2.5" translate="no">
           <span className="font-crest text-[1.75rem] tracking-[0.16em] leading-none text-[var(--rail-cyan)]">CREST</span>
-          <span className="text-[10px] font-medium uppercase tracking-[0.22em] text-[var(--rail-2)]">Factor Desk</span>
+          <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--rail-2)]">Factor Desk</span>
         </span>
         {topNav ? <div className="topbar-nav">{topNav}</div> : null}
         {ticker || currency || factorSet ? (

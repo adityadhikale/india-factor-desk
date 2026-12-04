@@ -25,7 +25,7 @@ export function Sidebar({ ref, open, root, report, onClose, onNavigate, children
           <div className="side-top">
             <span className="mark flex items-baseline gap-2" translate="no">
               <span className="font-crest text-[1.5rem] tracking-[0.16em] leading-none text-[var(--rail-cyan)]">CREST</span>
-              <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-[var(--rail-2)]">Factor Desk</span>
+              <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--rail-2)]">Factor Desk</span>
             </span>
             <button type="button" className="drawer-close" onClick={onClose}>
               <Icon name="close" />

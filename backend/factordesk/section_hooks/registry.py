@@ -139,7 +139,6 @@ HOOKS: tuple[HookSpec, ...] = (
         ALL_SOURCES,
         DAILY,
         ALL_MODELS,
-        US_CAPABLE_SETS,
     ),
     HookSpec(
         "residual",
@@ -189,7 +188,6 @@ HOOKS: tuple[HookSpec, ...] = (
         ALL_SOURCES,
         ALL_FREQUENCIES,
         ALL_MODELS,
-        US_CAPABLE_SETS,
     ),
     HookSpec(
         "energy",

@@ -26,7 +26,7 @@ from pydantic import Field, model_validator
 
 from factordesk.report.base import FrozenModel, SectionModel, SectionSpec, Tag
 
-MacroCode = Literal["mkt_rf", "term", "def", "comm", "infl", "usd"]
+MacroCode = Literal["mkt_rf", "term", "def", "comm", "infl", "usd", "gsec", "brent", "gold", "fx"]
 
 MODEL_NOTE = (
     "Separate regression. Raw betas: correlated factors share explanatory power. "
@@ -38,6 +38,11 @@ EUR_MODEL_NOTE = (
     "Not the headline alpha."
 )
 """Fixed note under the section in the EUR view."""
+INDIA_MODEL_NOTE = (
+    "Separate regression, India macro legs. Raw betas: correlated factors share explanatory power. "
+    "Not the headline alpha."
+)
+"""Fixed note under the section in the India factor set."""
 USD_UNAVAILABLE = "dollar index unavailable"
 """Shown in place of the dollar row when the FRED download failed and no copy exists."""
 

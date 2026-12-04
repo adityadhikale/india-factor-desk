@@ -171,6 +171,18 @@ class WorldBetaSection(SectionModel):
         "Europe), with its own status and reason; null when it was not computed. The section "
         "status is that of the ACWI fields above, so a failed Europe block never changes it.",
     )
+    india: ProxyBeta | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Quick beta against the Nifty 50 price index (^NSEI, INR; excludes dividends) "
+        "for India reports; absent (not null) when not computed.",
+    )
+    em: ProxyBeta | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Quick beta against the MSCI EM proxy (EEM) for India reports; absent (not "
+        "null) when not computed.",
+    )
     labels: list[WorldBetaLabel]
 
     @model_validator(mode="after")

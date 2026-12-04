@@ -6,6 +6,12 @@ const FIRST_REPORT_MS = 120_000;
 const FRESH = "/?t=SYN&start=2017-03-01&end=2019-06-01&fs=us";
 
 test("Factor it shows the steps of the run, then opens the report", async ({ page }) => {
+  // The fake backend can finish a run in well under a second; hold the stream back for a moment
+  // so the busy button and the placeholder panels can be asserted before the report arrives.
+  await page.route(/\/api\/report\/SYN\/stream\?/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue();
+  });
   await page.goto(FRESH);
   const card = page.getByTestId("run-card");
   await expect(card.getByRole("heading", { name: "Building the report for SYN" })).toBeVisible({ timeout: FIRST_REPORT_MS });

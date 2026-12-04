@@ -5,6 +5,8 @@ import { isSubjectReport, observations, subjectLine } from "../../report/subject
 import { Icon } from "../shell/icons";
 import { EurChanges } from "./EurChanges";
 import { noticeItems, plural } from "./leadHelpers";
+import { FACTOR_SET_LONG_LABELS } from "../../state/factorSet";
+import type { FactorSet } from "../../state/factorSet";
 import type { ReportPanelProps } from "./types";
 import "./lead.css";
 
@@ -47,9 +49,39 @@ export function listingLine(security: SecurityLike): string | null {
   return null;
 }
 
-/** The factor set a report was built on: `factor_set` is "europe" for the Europe set and absent for the US one. */
-export function reportFactorSet(report: ReportPanelProps["report"]): "us" | "europe" {
-  return report.factor_set === "europe" ? "europe" : "us";
+/** The factor set a report was built on: `factor_set` names every set but the US one, where it is absent. */
+export function reportFactorSet(report: ReportPanelProps["report"]): FactorSet {
+  return report.factor_set ?? "us";
+}
+
+const CHECK_WORDS: Record<string, string> = {
+  pass: "passes",
+  low_confidence: "low confidence",
+  insufficient_data: "not scored",
+  not_nowcast: "not nowcast",
+};
+
+/** "Factor data" of a nowcast report: where IIMA ends and the nowcast runs to. */
+export function nowcastLine(report: ReportPanelProps["report"]): string | null {
+  const n = report.nowcast;
+  if (!n) return null;
+  const tail = n.nowcast_last_date ? `, nowcast to ${dateLong(n.nowcast_last_date)}` : "";
+  return `IIMA to ${dateLong(n.library_last_date)}${tail}`;
+}
+
+/** Tooltip of the nowcast line: each factor's holdout correlation against IIMA and its status. */
+export function nowcastTip(report: ReportPanelProps["report"]): string | null {
+  const n = report.nowcast;
+  if (!n) return null;
+  const parts = n.checks.map((c) => {
+    const corr = c.daily_corr === null ? "" : ` ${c.daily_corr.toFixed(2)}`;
+    return `${c.factor}${corr} (${CHECK_WORDS[c.status] ?? c.status})`;
+  });
+  return (
+    `Daily holdout correlation with IIMA (pass at ${n.pass_correlation.toFixed(2)}): ${parts.join(", ")}. ` +
+    `Models with momentum end on ${dateLong(n.library_last_date)}. ` +
+    `${n.rows_in_sample} of this report's rows are nowcast.`
+  );
 }
 
 /**
@@ -66,7 +98,9 @@ export function Header({ report, downloadHref }: HeaderProps) {
   const listing = subjectLine(report) ?? listingLine(security);
   const warnings = noticeItems(report).length;
   const currency = reportCurrency(report);
-  const europe = reportFactorSet(report) === "europe";
+  const factorSet = reportFactorSet(report);
+  const europe = factorSet === "europe";
+  const nowcast = nowcastLine(report);
   const [eurOpen, setEurOpen] = useState(false);
   const eurButton = useRef<HTMLButtonElement>(null);
   return (
@@ -123,11 +157,17 @@ export function Header({ report, downloadHref }: HeaderProps) {
         </div>
         <div>
           <dt>Factor data</dt>
-          <dd title={`${plural(d.factors_days_behind, "day", "days")} old`}>To {dateLong(d.factors_last_date)}</dd>
+          {nowcast ? (
+            <dd className="tip" title={nowcastTip(report) ?? undefined}>
+              {nowcast}
+            </dd>
+          ) : (
+            <dd title={`${plural(d.factors_days_behind, "day", "days")} old`}>To {dateLong(d.factors_last_date)}</dd>
+          )}
         </div>
         <div>
           <dt>Factor set</dt>
-          <dd>{europe ? "Developed Europe" : "US"}</dd>
+          <dd>{FACTOR_SET_LONG_LABELS[factorSet]}</dd>
         </div>
         {currency === "EUR" ? (
           <div>

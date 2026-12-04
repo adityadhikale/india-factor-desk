@@ -32,7 +32,7 @@
 #summary .tbl .na { color: var(--ink-2); }
 #summary .tbl .rd { min-width: 120px; }
 #summary .tbl .tip, #summary .tbl th[title] { text-decoration: underline dotted var(--axis); text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: help; }
-#summary .tbl tbody tr:hover > * { background: var(--sunk); }
+@media (hover: hover) and (pointer: fine) { #summary .tbl tbody tr:hover > * { background: var(--sunk); } }
 #summary .tbl tr:not(.is-noise) .rd:not(.na) { font-weight: 600; }
 #summary .sum-reason { margin-top: var(--s-2); font-size: var(--fs-1); color: var(--ink-2); }
 

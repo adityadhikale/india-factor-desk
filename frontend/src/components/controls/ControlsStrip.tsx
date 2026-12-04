@@ -36,6 +36,54 @@ export interface ControlsStripProps {
   onCommit: (patch: Partial<UrlState>) => void;
   onCancel?: (() => void) | undefined;
   onRefreshFactors: () => void;
+  /** Show the ticker search at the top of the strip; false when the page shows it in the top bar. */
+  search?: boolean;
+}
+
+export type TickerSearchFieldProps = Pick<
+  ControlsStripProps,
+  "state" | "recent" | "suggestions" | "funds" | "busy" | "progress" | "onQueryChange" | "onCommit" | "onCancel"
+>;
+
+/** Ticker search and "Factor it", with the check of the typed ticker and its error message. */
+export function TickerSearchField({
+  state,
+  recent,
+  suggestions,
+  funds = [],
+  busy,
+  progress = 0,
+  onQueryChange,
+  onCommit,
+  onCancel,
+}: TickerSearchFieldProps) {
+  const [tickerError, setTickerError] = useState<string | null>(null);
+  return (
+    <TickerSearch
+      value={state.ticker ?? ""}
+      recent={recent}
+      suggestions={suggestions}
+      funds={funds}
+      error={tickerError}
+      focusOnMount={state.ticker === null}
+      busy={busy}
+      onCancel={onCancel}
+      progress={progress}
+      onQueryChange={(query) => {
+        setTickerError(null);
+        onQueryChange(query);
+      }}
+      onSubmit={(text) => {
+        const checked = checkTicker(text);
+        if (!checked.ok) {
+          setTickerError(checked.message);
+          return;
+        }
+        setTickerError(null);
+        onCommit({ ticker: checked.ticker });
+      }}
+    />
+  );
 }
 
 const WHY_ID = "ctl-why";
@@ -49,7 +97,7 @@ export function selectedPreset(state: UrlState): Preset | null {
 
 /**
  * The controls in the sidebar (prototype v4a, design J.2; dashboard spec DB6.3): ticker search and
- * "Factor it"; the date range (presets, From and To, the analysed-range summary, with a one-line note
+ * "Factor it" unless `search` is false (the page shows it in the top bar); the date range (presets, From and To, the analysed-range summary, with a one-line note
  * for any disabled preset and its reason in the details); the factor-data line.
  */
 export function ControlsStrip({
@@ -68,8 +116,8 @@ export function ControlsStrip({
   onCommit,
   onCancel,
   onRefreshFactors,
+  search = true,
 }: ControlsStripProps) {
-  const [tickerError, setTickerError] = useState<string | null>(null);
 
   const unavailable = ranges?.options.filter((o) => !o.available && o.reason !== null) ?? [];
   const max = ranges?.factors_last_date ?? factorStatus?.last_date ?? null;
@@ -77,32 +125,21 @@ export function ControlsStrip({
 
   return (
     <section className="controls" aria-label="Report controls">
-      <div className="side-group">
-        <TickerSearch
-          value={state.ticker ?? ""}
-          recent={recent}
-          suggestions={suggestions}
-          funds={funds}
-          error={tickerError}
-          focusOnMount={state.ticker === null}
-          busy={busy}
-          onCancel={onCancel}
-          progress={progress}
-          onQueryChange={(query) => {
-            setTickerError(null);
-            onQueryChange(query);
-          }}
-          onSubmit={(text) => {
-            const checked = checkTicker(text);
-            if (!checked.ok) {
-              setTickerError(checked.message);
-              return;
-            }
-            setTickerError(null);
-            onCommit({ ticker: checked.ticker });
-          }}
-        />
-      </div>
+      {search ? (
+        <div className="side-group">
+          <TickerSearchField
+            state={state}
+            recent={recent}
+            suggestions={suggestions}
+            funds={funds}
+            busy={busy}
+            progress={progress}
+            onQueryChange={onQueryChange}
+            onCommit={onCommit}
+            onCancel={onCancel}
+          />
+        </div>
+      ) : null}
       <div className="side-group">
         <RangeChips
           options={ranges?.options}

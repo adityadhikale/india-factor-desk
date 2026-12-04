@@ -2,7 +2,7 @@ import { isIsoDate } from "../format/dates";
 import type { RangePreset } from "../api/types";
 import { parseCurrency } from "./currency";
 import type { Currency } from "./currency";
-import { DEFAULT_FACTOR_SET, parseFactorSet } from "./factorSet";
+import { DEFAULT_FACTOR_SET, isIndiaSet, parseFactorSet } from "./factorSet";
 import type { FactorSet } from "./factorSet";
 
 /**
@@ -25,10 +25,12 @@ export const MODELS = ["ff3", "ff5", "ff6", "carhart"] as const;
 export type FactorModel = (typeof MODELS)[number];
 
 export function modelsForSet(fs: FactorSet): readonly FactorModel[] {
-  return fs === "india" ? (["ff3", "carhart"] as const) : (["ff5", "ff6"] as const);
+  return isIndiaSet(fs) ? (["ff3", "carhart"] as const) : (["ff5", "ff6"] as const);
 }
 
 export function defaultModelForSet(fs: FactorSet): FactorModel {
+  // The nowcast extends only the base factors: FF3 runs to today, Carhart stops at the IIMA end.
+  if (fs === "india_nowcast") return "ff3";
   return fs === "india" ? "carhart" : "ff6";
 }
 
@@ -184,8 +186,11 @@ export function applyPatch(state: UrlState, patch: Partial<UrlState>): UrlState 
   }
   if (next.range === null && !next.start && !next.end) next.range = DEFAULT_RANGE;
   if (patch.fs && !("model" in patch)) {
+    // A model the new set lacks, or the old set's default (never chosen), becomes the new default:
+    // India's Carhart default would otherwise carry over to the nowcast, where Carhart stops early.
     const allowed = modelsForSet(next.fs);
-    if (!allowed.includes(next.model)) next.model = defaultModelForSet(next.fs);
+    const wasDefault = state.model === defaultModelForSet(state.fs);
+    if (!allowed.includes(next.model) || wasDefault) next.model = defaultModelForSet(next.fs);
   }
   if (next.ticker !== null) next.ticker = next.ticker.toUpperCase();
   return next;

@@ -142,7 +142,7 @@ def test_unknown_keys_and_wrong_version_are_refused() -> None:
 # ------------------------------------------------------------------------------------ library
 
 EXPECTED_ORDER = [
-    ("Cash", ["EUR Cash", "USD Cash", "CHF Cash"]),
+    ("Cash", ["EUR Cash", "USD Cash", "CHF Cash", "INR Cash"]),
     (
         "Fixed Income",
         [
@@ -174,6 +174,10 @@ EXPECTED_ORDER = [
             "Equity China",
             "Equity Global",
             "Equity Thematic",
+            "Equity India - Large Cap",
+            "Equity India - Next 50",
+            "Equity India - Banking",
+            "Equity India - US Nasdaq 100 (INR)",
         ],
     ),
     (
@@ -196,6 +200,7 @@ EXPECTED_ORDER = [
         "Commodities",
         [
             "Gold",
+            "Gold (India INR)",
             "Silver",
             "Copper",
             "Global Commodities",
@@ -206,9 +211,9 @@ EXPECTED_ORDER = [
 ]
 
 
-def test_library_has_44_lines_in_the_given_order() -> None:
+def test_library_has_50_lines_in_the_given_order() -> None:
     lines = load_library().lines
-    assert len(lines) == 44
+    assert len(lines) == 50
     expected = [(ac, sub) for ac, subs in EXPECTED_ORDER for sub in subs]
     assert [(line.asset_class, line.sub_asset_class) for line in lines] == expected
 
@@ -240,7 +245,18 @@ def test_library_proxy_rules() -> None:
         for i in listed - {"alt_crypto"}
     )
     assert by_id["alt_crypto"].proxy == "BTC-USD"
-    assert all(line.currency == "USD" for line in by_id.values() if line.proxy is not None)
+    inr_ids = {
+        "cash_inr",
+        "eq_india_large",
+        "eq_india_next50",
+        "eq_india_bank",
+        "eq_india_nasdaq",
+        "com_gold_inr",
+    }
+    for line_id, line in by_id.items():
+        if line.proxy is not None:
+            expected_ccy = "INR" if line_id in inr_ids else "USD"
+            assert line.currency == expected_ccy
 
 
 def test_library_file_is_what_the_models_accept() -> None:
@@ -262,6 +278,6 @@ def test_library_route_returns_the_library(tmp_path: Path) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["version"] == 1
-    assert len(body["lines"]) == 44
+    assert len(body["lines"]) == 50
     assert body["lines"][0]["id"] == "cash_eur"
     assert body == json.loads(load_library().model_dump_json())

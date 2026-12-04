@@ -69,9 +69,9 @@ from factordesk.data.factors import (
 logger = logging.getLogger(__name__)
 
 Frequency = Literal["daily", "monthly"]
-FactorSet = Literal["us", "europe", "india"]
+FactorSet = Literal["us", "europe", "india", "india_nowcast"]
 """Which regional factor set a report is built on."""
-FACTOR_SETS: tuple[FactorSet, ...] = ("us", "europe", "india")
+FACTOR_SETS: tuple[FactorSet, ...] = ("us", "europe", "india", "india_nowcast")
 _FRENCH_SETS: tuple[FactorSet, ...] = ("us", "europe")
 DEFAULT_FACTOR_SET: FactorSet = "us"
 

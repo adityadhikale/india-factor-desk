@@ -3,16 +3,30 @@
  * Europe ones. It lives in the URL only: `fs=europe` names Europe, and the US set leaves the
  * parameter out, as USD leaves out `ccy`. Nothing is stored, so a shared link always means the same.
  */
-export const FACTOR_SETS = ["india", "us", "europe"] as const;
+export const FACTOR_SETS = ["india", "india_nowcast", "us", "europe"] as const;
 export type FactorSet = (typeof FACTOR_SETS)[number];
 export const DEFAULT_FACTOR_SET: FactorSet = "india";
 
 /** What each set is called in the sidebar, the header and the status line. */
 export const FACTOR_SET_LABELS: Record<FactorSet, string> = {
   india: "India",
+  india_nowcast: "Nowcast",
   us: "US",
   europe: "Europe",
 };
+
+/** The full name of each set, for the report header. */
+export const FACTOR_SET_LONG_LABELS: Record<FactorSet, string> = {
+  india: "India (IIMA)",
+  india_nowcast: "India (IIMA + nowcast)",
+  us: "US",
+  europe: "Developed Europe",
+};
+
+/** True for the sets built on Indian factors (the published IIMA library, and its nowcast). */
+export function isIndiaSet(set: FactorSet | null | undefined): boolean {
+  return set === "india" || set === "india_nowcast";
+}
 
 /** The set named by a URL value (case-insensitive). Anything else, or nothing, is the default set. */
 export function parseFactorSet(value: string | null | undefined): FactorSet {

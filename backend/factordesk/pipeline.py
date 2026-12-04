@@ -27,6 +27,7 @@ import logging
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -76,7 +77,7 @@ from factordesk.analytics.sample import (
 from factordesk.analytics.subject import ReturnSubject, subject_from_history
 from factordesk.data import factors as factor_data
 from factordesk.data import french, iima
-from factordesk.data.audit import AuditReport, audit_levels, audit_prices
+from factordesk.data.audit import AuditReport, audit_levels, audit_prices, calendar_for_ticker
 from factordesk.data.french import FactorSet
 from factordesk.data.prices import (
     SUPPORTED_CURRENCY,
@@ -107,6 +108,8 @@ from factordesk.report.schema import (
     FactorVintage,
     LabelKey,
     MultiDayRegression,
+    NowcastFactorCheck,
+    NowcastInfo,
     PriceSeries,
     QualityGate,
     Regression,
@@ -172,6 +175,20 @@ NOTE_INDIA_FACTORS_SERIES = (
     "The factors are Indian Fama-French-Momentum factors from the IIM Ahmedabad data library "
     "(Agarwalla, Jacob and Varma, 2013), built in Indian rupees. The returns are taken to be in "
     "the report's currency."
+)
+NOTE_INDIA_NOWCAST = (
+    "The factors are the IIM Ahmedabad Indian Fama-French-Momentum factors (Agarwalla, Jacob and "
+    "Varma, 2013) to the library's last date, then a CREST nowcast in Indian rupees: Mkt-RF from "
+    "the Nifty 500, SMB from a size and momentum sort of today's Nifty Total Market constituents, "
+    "HML from index return spreads (a proxy, low confidence) and RF from the 3-month interbank "
+    "rate, each calibrated on the overlap with the library. Momentum is not nowcast, so Carhart "
+    "and the alpha strip end at the library's last date. US-only sections are hidden."
+)
+NOTE_INDIA_NOWCAST_SERIES = (
+    "The factors are the IIM Ahmedabad Indian Fama-French-Momentum factors (Agarwalla, Jacob and "
+    "Varma, 2013) to the library's last date, then a CREST nowcast in Indian rupees (HML is a "
+    "low-confidence proxy; momentum is not nowcast). The returns are taken to be in the report's "
+    "currency."
 )
 NOTE_DESC = "Every statistic is descriptive and in-sample, not predictive."
 NOTE_US_FACTORS_SERIES = (
@@ -1007,7 +1024,11 @@ def _subject_audit(
     A ticker is audited on ``audit_history`` (its unconverted prices) when given."""
     if subject.history is not None:
         audited = subject.history if audit_history is None else unique_dates(audit_history)
-        audit = audit_prices(audited.frame, duplicate_dates=audited.duplicate_dates)
+        audit = audit_prices(
+            audited.frame,
+            duplicate_dates=audited.duplicate_dates,
+            calendar=calendar_for_ticker(audited.ticker),
+        )
     else:
         audit = audit_levels(subject.levels, subject.frequency)
     if not subject.findings:
@@ -1039,6 +1060,47 @@ def _check_subject_currency(subject: ReturnSubject, reference: str) -> None:
     currency = subject.currency
     if currency is not None and currency.strip().upper() != reference:
         raise UnsupportedCurrencyError(subject.label, currency.strip())
+
+
+def nowcast_info(attrs: Mapping[Any, Any], sample: AnalysisSample) -> NowcastInfo | None:
+    """The report's ``nowcast`` block from a nowcast frame's ``attrs["nowcast"]`` (written by
+    ``data.india_nowcast``); ``None`` when the frame carries no nowcast metadata."""
+    raw = attrs.get("nowcast")
+    if not isinstance(raw, Mapping):
+        return None
+    meta = cast(Mapping[str, Any], raw)
+    universe = cast(Mapping[str, Any], meta["universe"])
+    library_last = date.fromisoformat(str(meta["library_last_date"]))
+
+    def _opt_date(value: object) -> date | None:
+        return None if value is None else date.fromisoformat(str(value))
+
+    checks = [
+        NowcastFactorCheck(
+            factor=str(c["target"]),
+            status=c["status"],
+            reason=c["reason"],
+            daily_corr=c["daily_corr"],
+            monthly_corr=c["monthly_corr"],
+            n_train=int(c["n_train"]),
+            n_test=int(c["n_test"]),
+            test_start=_opt_date(c["test_start"]),
+            test_end=_opt_date(c["test_end"]),
+        )
+        for c in cast(list[Mapping[str, Any]], meta["checks"])
+    ]
+    s_dates = pd.DatetimeIndex(sample.xret.index)
+    return NowcastInfo(
+        library_last_date=library_last,
+        nowcast_first_date=_opt_date(meta.get("nowcast_first_date")),
+        nowcast_last_date=_opt_date(meta.get("nowcast_last_date")),
+        rows_in_sample=int((s_dates > pd.Timestamp(library_last)).sum()),
+        pass_correlation=float(meta["pass_correlation"]),
+        universe=str(universe["label"]),
+        universe_as_of=date.fromisoformat(str(universe["as_of"])),
+        universe_size=int(universe["with_shares"]),
+        checks=checks,
+    )
 
 
 def _model_frame(factor_frame: pd.DataFrame, model: FactorModel) -> pd.DataFrame:
@@ -1201,6 +1263,7 @@ def assemble_subject_report(
         "us": FACTOR_SOURCE_URL,
         "europe": EUROPE_SOURCE_URL,
         "india": INDIA_SOURCE_URL,
+        "india_nowcast": INDIA_SOURCE_URL,
     }
     spec = factor_set_spec(factor_set)
     factors_source_url = _SOURCE_URLS[factor_set][subject.frequency]
@@ -1288,11 +1351,13 @@ def assemble_subject_report(
         "us": NOTE_US_FACTORS,
         "europe": NOTE_EUROPE_FACTORS,
         "india": NOTE_INDIA_FACTORS,
+        "india_nowcast": NOTE_INDIA_NOWCAST,
     }
     _series_notes = {
         "us": NOTE_US_FACTORS_SERIES,
         "europe": NOTE_EUROPE_FACTORS_SERIES,
         "india": NOTE_INDIA_FACTORS_SERIES,
+        "india_nowcast": NOTE_INDIA_NOWCAST_SERIES,
     }
     if subject.kind == "ticker":
         notes = [NOTE_DESC, NOTE_VINTAGE, _ticker_notes[factor_set], NOTE_SURVIVORSHIP]
@@ -1312,6 +1377,7 @@ def assemble_subject_report(
             "currency": currency,
             "model": model if model in ("ff6", "carhart") else None,
             "factor_set": None if factor_set == "us" else factor_set,
+            "nowcast": nowcast_info(factor_frame.attrs, sample) if spec.nowcast else None,
             "generated_at": now,
             "data": core.data,
             "regression": core.regression,
@@ -1367,13 +1433,24 @@ def build_report(
     symbol = validate_ticker(ticker)
     spec = factor_set_spec(factor_set)
     resolved_model: FactorModel = (
-        model if model is not None else ("carhart" if factor_set == "india" else "ff5")
+        model if model is not None else cast(FactorModel, spec.default_model)
     )
     ref_ccy = reference_currency if reference_currency is not None else spec.currency
 
     downloaded_at: datetime | None = None
     if factors is None:
-        if factor_set == "india":
+        if factor_set == "india_nowcast":
+            from factordesk.data.india_nowcast import load_india_nowcast, nowcast_status
+
+            batch = price_provider if isinstance(price_provider, YFinanceProvider) else None
+            factor_frame = load_india_nowcast(
+                frequency,
+                provider=batch if batch is not None else YFinanceProvider(now=lambda: now_utc),
+                now=now_utc,
+            )
+            status = nowcast_status(frequency, now=now_utc)
+            downloaded_at = _as_utc(status.last_download_at) if status is not None else None
+        elif factor_set == "india":
             factor_frame = iima.load_india(frequency, now=now_utc)
             status = iima.iima_status(frequency, now=now_utc)
             downloaded_at = _as_utc(status.last_download_at) if status is not None else None

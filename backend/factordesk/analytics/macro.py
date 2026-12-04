@@ -64,6 +64,8 @@ FloatArray = NDArray[np.float64]
 
 LEG_TICKERS: tuple[str, ...] = ("IEF", "LQD", "DBC", "TIP", "IEI")
 """The funds behind the bond, credit, commodity and inflation factors (Yahoo adjusted close)."""
+INDIA_GOLD_TICKER = "GOLDBEES.NS"
+"""Yahoo ticker of the Indian gold proxy (Nippon India ETF Gold BeES, INR)."""
 MIN_ROWS: dict[Frequency, int] = {"daily": 252, "monthly": 36}
 """Fewest rows of the regression: one trading year, or three years of months."""
 
@@ -136,9 +138,38 @@ EUR_USD_LAG_NOTE = (
 )
 
 
-def factors_of(euro: bool) -> dict[str, MacroFactor]:
-    """The factor descriptions of the USD view or of the EUR view (wording only)."""
+def factors_of(euro: bool = False, *, india: bool = False) -> dict[str, MacroFactor]:
+    """The factor descriptions of the USD, EUR, or India macro view (wording only)."""
+    if india:
+        return INDIA_BY_CODE
     return EUR_BY_CODE if euro else BY_CODE
+
+
+INDIA_FACTORS: tuple[MacroFactor, ...] = (
+    MacroFactor("mkt_rf", "Mkt-RF", "Market", "IIMA market excess return"),
+    MacroFactor(
+        "gsec",
+        "GSEC10Y",
+        "10Y G-Sec",
+        "Monthly change in India 10Y G-Sec yield (FRED INDIRLTLT01STM)",
+        "monthly only; decimal yield change",
+    ),
+    MacroFactor(
+        "brent",
+        "BRENT",
+        "Brent crude",
+        "Brent crude spot return (FRED DCOILBRENTEU), excess of RF",
+    ),
+    MacroFactor("gold", "GOLD", "Gold", "GOLDBEES.NS excess of RF"),
+    MacroFactor(
+        "fx",
+        "INR/USD",
+        "INR/USD",
+        "INR per USD exchange rate return (FRED DEXINUS)",
+        "positive beta: gains when INR weakens vs USD",
+    ),
+)
+INDIA_BY_CODE: dict[str, MacroFactor] = {f.code: f for f in INDIA_FACTORS}
 
 
 # ------------------------------------------------------------------------------ leg returns
@@ -324,12 +355,65 @@ def summed_beta(params: FloatArray, cov: FloatArray, i: int, j: int) -> tuple[fl
     return float(params[i] + params[j]), math.sqrt(max(var, 0.0))
 
 
-def fit_macro(design: MacroDesign) -> MacroFit:
+def monthly_yield_changes(yields: pd.Series, month_ends: pd.DatetimeIndex) -> pd.Series:
+    """Monthly change in an annualised percent yield (decimal) on ``month_ends``."""
+    lv = yields.astype("float64").dropna()
+    period = pd.DatetimeIndex(lv.index).to_period("M")
+    last = lv.groupby(period).last()
+    earlier = pd.Series(last.to_numpy(), index=last.index + 1)
+    diff = (last - earlier.reindex(last.index)) / 100.0
+    wanted = pd.DatetimeIndex(month_ends).to_period("M")
+    values = diff.reindex(wanted).to_numpy(dtype=np.float64)
+    return pd.Series(values, index=pd.DatetimeIndex(month_ends), dtype="float64")
+
+
+def build_india_design(
+    sample: AnalysisSample,
+    calendar: pd.DatetimeIndex,
+    gold_levels: pd.Series,
+    brent_levels: pd.Series,
+    fx_levels: pd.Series | None,
+    gsec_yields: pd.Series | None,
+) -> MacroDesign:
+    """Build the India macro regression design on ``sample``'s rows."""
+    freq = sample.frequency
+    rows = pd.DatetimeIndex(sample.xret.index)
+    rf = sample.rf.to_numpy(dtype=np.float64)
+    gold = leg_returns(gold_levels, calendar, freq).reindex(rows).to_numpy(dtype=np.float64)
+    brent_usd = leg_returns(brent_levels, calendar, freq).reindex(rows).to_numpy(dtype=np.float64)
+    cols: dict[str, FloatArray] = {"mkt_rf": sample.factors["mkt_rf"].to_numpy(dtype=np.float64)}
+    if freq == "monthly" and gsec_yields is not None:
+        gsec = monthly_yield_changes(gsec_yields, rows).to_numpy(dtype=np.float64)
+        cols["gsec"] = gsec
+    if fx_levels is not None:
+        fx_ret = leg_returns(fx_levels, calendar, freq).reindex(rows).to_numpy(dtype=np.float64)
+        cols["brent"] = (1.0 + brent_usd) * (1.0 + fx_ret) - 1.0 - rf
+        cols["gold"] = gold - rf
+        cols["fx"] = fx_ret
+    else:
+        cols["brent"] = brent_usd - rf
+        cols["gold"] = gold - rf
+    codes = tuple(f.code for f in INDIA_FACTORS if f.code in cols)
+    x: FloatArray = np.column_stack([cols[c] for c in codes]).astype(np.float64)
+    y = sample.xret.to_numpy(dtype=np.float64)
+    keep = np.isfinite(y) & np.isfinite(x).all(axis=1)
+    return MacroDesign(
+        dates=pd.DatetimeIndex(rows[np.flatnonzero(keep)]),
+        y=y[keep],
+        codes=codes,
+        x=x[keep],
+        usd_lag=None,
+        n_sample=sample.n,
+        frequency=freq,
+    )
+
+
+def fit_macro(design: MacroDesign, *, by_code: Mapping[str, MacroFactor] = BY_CODE) -> MacroFit:
     """OLS with Newey-West errors on the design. Raises ``DegenerateInputError`` on a singular
     design (``ols_hac``) and ``ValueError`` with too few rows."""
     small = design.frequency == "monthly"
     x = design.x if design.usd_lag is None else np.column_stack([design.x, design.usd_lag])
-    names = [BY_CODE[c].name for c in design.codes] + (
+    names = [by_code[c].name for c in design.codes] + (
         [] if design.usd_lag is None else ["USD (previous day)"]
     )
     fit = ols_hac(design.y, x, names=names, small_sample=small)
@@ -349,7 +433,7 @@ def fit_macro(design: MacroDesign) -> MacroFit:
     pvals = two_sided_p(z) if fit.t_df is None else two_sided_t_p(z, fit.t_df)
     q = Z_975 if fit.t_df is None else t_975(fit.t_df)
     tags = significance_tags([float(p) for p in pvals])
-    cc = collinearity(design.x, [BY_CODE[c].name for c in design.codes])
+    cc = collinearity(design.x, [by_code[c].name for c in design.codes])
     rows = tuple(
         MacroRow(
             code=code,
@@ -360,7 +444,7 @@ def fit_macro(design: MacroDesign) -> MacroFit:
             ci_low=betas[i] - q * ses[i],
             ci_high=betas[i] + q * ses[i],
             tag=tags[i],
-            vif=cc.vif[BY_CODE[code].name],
+            vif=cc.vif[by_code[code].name],
             beta_same_day=same_day.get(code),
             beta_lag=lag_part.get(code),
         )
@@ -380,6 +464,25 @@ def fit_macro(design: MacroDesign) -> MacroFit:
         start=pd.Timestamp(design.dates[0]),
         end=pd.Timestamp(design.dates[-1]),
     )
+
+
+def run_india_macro(
+    sample: AnalysisSample,
+    calendar: pd.DatetimeIndex,
+    gold_levels: pd.Series,
+    brent_levels: pd.Series,
+    fx_levels: pd.Series | None,
+    gsec_yields: pd.Series | None,
+) -> tuple[MacroDesign, MacroFit]:
+    """Build the India macro design and fit it."""
+    design = build_india_design(sample, calendar, gold_levels, brent_levels, fx_levels, gsec_yields)
+    floor = MIN_ROWS[design.frequency]
+    if design.n < floor:
+        raise TooFewRowsError(
+            f"only {design.n} rows have a value for the subject and every macro factor; "
+            f"at least {floor} are needed"
+        )
+    return design, fit_macro(design, by_code=INDIA_BY_CODE)
 
 
 def run_macro(
