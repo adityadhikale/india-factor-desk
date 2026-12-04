@@ -329,6 +329,61 @@ def test_an_eur_upload_has_the_exchange_rate_step(tmp_path: Path, monthly: pd.Se
     check_steps(events, ["fx", "factors", "models", "sections"])
 
 
+@pytest.fixture
+def india_monthly(monkeypatch: pytest.MonkeyPatch) -> pd.Series:
+    """A monthly record and an IIMA-shaped rupee frame (FF3 columns, momentum, RF)."""
+    returns, frame, _ = monthly_case(168, 12, start="2012-01-31")
+    india = frame[["Mkt-RF", "SMB", "HML", "RF"]].copy()
+    india.insert(3, "Mom", frame["RMW"].to_numpy())
+    india.attrs = {"currency": "INR"}
+
+    def load(*_args: object, **_kw: object) -> pd.DataFrame:
+        return india
+
+    monkeypatch.setattr(routes_upload, "load_india", load)
+    return returns
+
+
+def test_an_india_upload_with_no_options_is_a_rupee_report_on_the_india_defaults(
+    tmp_path: Path, india_monthly: pd.Series
+) -> None:
+    # Review WP2: the stream route defaulted to USD and ff5, so an INR record was converted
+    # from USD to INR and months were lost; every default now comes from the factor set.
+    w = report_tests.make_world(tmp_path)
+    files = {"file": ("r.csv", csv_of(india_monthly), "text/csv")}
+    with report_tests.serve(w.app) as c:
+        post = cast(Any, c).post
+        streamed = events_of(
+            post("/api/report/upload/stream", files=files, data={"factor_set": "india"})
+        )
+        plain = post("/api/report/upload", files=files, data={"factor_set": "india"})
+    check_steps(streamed, ["factors", "models", "sections"])  # no exchange rates are needed
+    report = streamed[-1][1]
+    assert report == plain.json()
+    assert report["model"] == "carhart"
+    assert report["currency"]["reference"] == "INR"
+    assert report["data"]["n_obs"] == 168 and report["data"]["n_excluded"] == 0
+
+
+def test_upload_needs_fx() -> None:
+    assert not routes_upload.upload_needs_fx("INR", "INR", "india")
+    assert routes_upload.upload_needs_fx("USD", "INR", "india")
+    assert routes_upload.upload_needs_fx("INR", "USD", "india")
+    assert not routes_upload.upload_needs_fx("USD", "USD", "us")
+    assert routes_upload.upload_needs_fx("EUR", "EUR", "us")
+    assert routes_upload.upload_needs_fx("USD", "EUR", "europe")
+
+
+def test_a_portfolio_with_no_model_uses_the_model_of_its_factor_set() -> None:
+    # Review WP2a: the portfolio routes defaulted to ff6, which the India sets refuse.
+    from factordesk.api.service import default_portfolio_model
+
+    assert default_portfolio_model("us") == "ff6"
+    assert default_portfolio_model("europe") == "ff6"
+    assert default_portfolio_model("india") == "carhart"
+    assert default_portfolio_model("india_nowcast") == "ff3"
+
+
 def test_a_bad_upload_sends_an_error_and_a_missing_file_is_the_plain_error(
     tmp_path: Path, monthly: pd.Series
 ) -> None:

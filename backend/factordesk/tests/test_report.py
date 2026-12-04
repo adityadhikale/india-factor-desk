@@ -804,7 +804,8 @@ def test_render_audit_errors_mute_the_headline() -> None:
 
 def test_render_header_chips_and_notice_details() -> None:
     page = render_report_html(build_mock_report())
-    assert page.count('class="chip') == 2  # factor data end, warnings
+    assert page.count('class="chip') == 3  # factor set and currency, factor data end, warnings
+    assert '<span class="chip">US factors, in US dollars</span>' in page
     assert 'href="#notice"' in page and "2 warnings" in page
     notice = page.split('id="notice"')[1].split("</aside>")[0]
     assert "Prices look out of step with the factor data" in notice  # plain, by warning code

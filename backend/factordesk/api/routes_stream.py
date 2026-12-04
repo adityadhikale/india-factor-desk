@@ -151,7 +151,7 @@ async def stream_report(
     """Progress and result of ``GET /api/report/{ticker}``, as server-sent events."""
     resolved_model = model if model is not None else default_model_for_set(factor_set)
     resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
-    plan = progress.plan_of(fx=resolved_ccy == "EUR")
+    plan = progress.plan_of(fx=resolved_ccy != "USD")
 
     async def run() -> FactorReport:
         return await service.report(
@@ -168,12 +168,13 @@ async def stream_portfolio_report(
     preset: Preset = None,
     start: Start = None,
     end: End = None,
-    model: Model = "ff6",
+    model: Model | None = None,
 ) -> EventStreamResponse:
     """Progress and result of ``POST /api/report/portfolio``, as server-sent events.
 
-    The factor set is the tree's ``factor_set`` field, as for the plain endpoint."""
-    plan = progress.plan_of(fx=tree.reference_currency == "EUR")
+    The factor set is the tree's ``factor_set`` field, as for the plain endpoint; no model means
+    the set's default model."""
+    plan = progress.plan_of(fx=tree.reference_currency != "USD")
 
     async def run() -> FactorReport:
         return await service.portfolio_report(tree, preset, start, end, model)
@@ -190,32 +191,43 @@ async def stream_upload_report(
         str | None, Form(description="gross or net of fees; empty when unknown.")
     ] = None,
     model: Annotated[
-        FactorModel, Form(description="Factor model: ff5 (default) or ff6 (FF5 plus momentum).")
-    ] = "ff5",
+        FactorModel | None,
+        Form(description="Factor model; default: the factor set's default model."),
+    ] = None,
     record_currency: Annotated[
-        ReferenceCurrency, Form(description="Currency of the record itself: USD (default) or EUR.")
-    ] = "USD",
+        ReferenceCurrency | None,
+        Form(description="Currency of the record itself; default: the factor set's currency."),
+    ] = None,
     ccy: Annotated[
-        ReferenceCurrency, Form(description="Reference currency of the report: USD or EUR.")
-    ] = "USD",
+        ReferenceCurrency | None,
+        Form(description="Reference currency of the report; default: the factor set's currency."),
+    ] = None,
     factor_set: Annotated[
         FactorSet,
-        Form(description="Regional Fama-French factor set: us (default) or europe."),
+        Form(description="Regional factor set: us (default), europe, india or india_nowcast."),
     ] = "us",
 ) -> EventStreamResponse:
     """Progress and result of ``POST /api/report/upload``, as server-sent events.
 
     An upload has no price download, so its steps start at the factor data; ``fx`` is a step
-    when the record or the report is in euros.
+    when the record or the report is not in US dollars. Defaults are those of the factor set,
+    as for the plain endpoint.
     """
-    from factordesk.api.routes_upload import build_upload_report
+    from factordesk.api.routes_upload import build_upload_report, upload_needs_fx
 
     runtime = get_runtime(request)
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
     await file.close()
     if len(raw) > MAX_UPLOAD_BYTES:
         raise _too_large()
-    plan = progress.plan_of(prices=False, fx="EUR" in (record_currency, ccy))
+    resolved_model = model if model is not None else default_model_for_set(factor_set)
+    resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
+    resolved_rec = (
+        record_currency if record_currency is not None else default_ccy_for_set(factor_set)
+    )
+    plan = progress.plan_of(
+        prices=False, fx=upload_needs_fx(resolved_rec, resolved_ccy, factor_set)
+    )
 
     async def run() -> FactorReport:
         return await runtime.run(
@@ -224,9 +236,9 @@ async def stream_upload_report(
             name,
             gross_net,
             runtime,
-            model,
-            record_currency,
-            ccy,
+            resolved_model,
+            resolved_rec,
+            resolved_ccy,
             factor_set,
         )
 

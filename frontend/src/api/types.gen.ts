@@ -158,7 +158,8 @@ export interface paths {
          * Stream Portfolio Report
          * @description Progress and result of ``POST /api/report/portfolio``, as server-sent events.
          *
-         *     The factor set is the tree's ``factor_set`` field, as for the plain endpoint.
+         *     The factor set is the tree's ``factor_set`` field, as for the plain endpoint; no model means
+         *     the set's default model.
          */
         post: operations["stream_portfolio_report_api_report_portfolio_stream_post"];
         delete?: never;
@@ -181,7 +182,8 @@ export interface paths {
          * @description Progress and result of ``POST /api/report/upload``, as server-sent events.
          *
          *     An upload has no price download, so its steps start at the factor data; ``fx`` is a step
-         *     when the record or the report is in euros.
+         *     when the record or the report is not in US dollars. Defaults are those of the factor set,
+         *     as for the plain endpoint.
          */
         post: operations["stream_upload_report_api_report_upload_stream_post"];
         delete?: never;
@@ -227,7 +229,8 @@ export interface paths {
          *     (adjusted close), the weights drift and reset to target at each month-end, and the net daily
          *     returns go through the same factor analysis as a ticker. The unallocated weight is held in
          *     USD cash, which earns the risk-free rate. Only instruments with a weight above 0 limit the
-         *     window. The model defaults to ff6; a range or dates cut the analysis sample.
+         *     window. The model defaults to ff6 for US and Europe and to the set's default for India
+         *     (carhart; ff3 for the nowcast); a range or dates cut the analysis sample.
          */
         post: operations["portfolio_report_api_report_portfolio_post"];
         delete?: never;
@@ -247,8 +250,8 @@ export interface paths {
          * Get Ranges
          * @description Availability of every range preset for this ticker, with the reason when one is short.
          *
-         *     ``ccy=EUR`` counts the days of the EUR report: a rate series that starts after the prices
-         *     leaves fewer days. 503 when the exchange rates cannot be reached (USD does not need them).
+         *     A ``ccy`` other than USD counts the days of that currency's report: a rate series that
+         *     starts after the prices leaves fewer days. 503 when the exchange rates cannot be reached.
          *     The presets follow the dates of the chosen factor set (the Europe files start in 1990).
          */
         get: operations["get_ranges_api_report__ticker__ranges_get"];
@@ -271,11 +274,11 @@ export interface paths {
          * Get Report
          * @description The factor report for a range preset or custom dates (neither: Full history).
          *
-         *     ``ccy=EUR`` shows it in euros: returns converted with the exchange rate, cash at the euro
-         *     rate, factors converted. The report then carries a ``currency`` block. 503 when the
-         *     exchange rates or the euro rate cannot be reached (the USD view does not need them).
-         *     ``factor_set=europe`` uses the Developed Europe factors in place of the US ones; the report
-         *     then carries a ``factor_set`` field.
+         *     A ``ccy`` other than USD shows it in that currency: returns converted with the exchange
+         *     rate, cash at that currency's rate, factors converted when they are not already in it. The
+         *     report then carries a ``currency`` block. 503 when the exchange rates or the cash rate cannot
+         *     be reached. ``factor_set`` picks the factors (US, Developed Europe, IIMA India or its
+         *     nowcast); a non-US set is named in the report's ``factor_set`` field.
          */
         get: operations["get_report_api_report__ticker__get"];
         put?: never;
@@ -295,7 +298,8 @@ export interface paths {
         };
         /**
          * Get Report Html
-         * @description The offline HTML report for the same ticker and range, as a file download.
+         * @description The offline HTML report for the same ticker, range, currency and factor set as the
+         *     dashboard view, as a file download.
          */
         get: operations["get_report_html_api_report__ticker__html_get"];
         put?: never;
@@ -712,28 +716,22 @@ export interface components {
             gross_net?: string | null;
             /**
              * Model
-             * @description Factor model: ff5 (default) or ff6 (FF5 plus momentum).
-             * @default ff5
-             * @enum {string}
+             * @description Factor model; default: the factor set's default model.
              */
-            model: "ff3" | "ff5" | "ff6" | "carhart";
+            model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
             /**
              * Record Currency
-             * @description Currency of the record itself: USD (default) or EUR.
-             * @default USD
-             * @enum {string}
+             * @description Currency of the record itself; default: the factor set's currency.
              */
-            record_currency: "USD" | "EUR" | "INR";
+            record_currency?: ("USD" | "EUR" | "INR") | null;
             /**
              * Ccy
-             * @description Reference currency of the report: USD or EUR.
-             * @default USD
-             * @enum {string}
+             * @description Reference currency of the report; default: the factor set's currency.
              */
-            ccy: "USD" | "EUR" | "INR";
+            ccy?: ("USD" | "EUR" | "INR") | null;
             /**
              * Factor Set
-             * @description Regional Fama-French factor set: us (default) or europe.
+             * @description Regional factor set: us (default), europe, india or india_nowcast.
              * @default us
              * @enum {string}
              */
@@ -4546,7 +4544,7 @@ export interface operations {
                 end?: string | null;
                 model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
                 ccy?: ("USD" | "EUR" | "INR") | null;
-                /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
+                /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
                 factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
@@ -4586,8 +4584,7 @@ export interface operations {
                 start?: string | null;
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
-                /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
-                model?: "ff3" | "ff5" | "ff6" | "carhart";
+                model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
             };
             header?: never;
             path?: never;
@@ -4739,8 +4736,7 @@ export interface operations {
                 start?: string | null;
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
-                /** @description Factor model: ff5 (default) or ff6 (FF5 plus momentum). */
-                model?: "ff3" | "ff5" | "ff6" | "carhart";
+                model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
             };
             header?: never;
             path?: never;
@@ -4812,7 +4808,7 @@ export interface operations {
         parameters: {
             query?: {
                 ccy?: ("USD" | "EUR" | "INR") | null;
-                /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
+                /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
                 factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
@@ -4899,7 +4895,7 @@ export interface operations {
                 end?: string | null;
                 model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
                 ccy?: ("USD" | "EUR" | "INR") | null;
-                /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
+                /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
                 factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;
@@ -4985,7 +4981,8 @@ export interface operations {
                 /** @description Last requested date, YYYY-MM-DD. */
                 end?: string | null;
                 model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
-                /** @description Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars). */
+                ccy?: ("USD" | "EUR" | "INR") | null;
+                /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
                 factor_set?: "us" | "europe" | "india" | "india_nowcast";
             };
             header?: never;

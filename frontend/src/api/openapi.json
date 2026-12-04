@@ -425,11 +425,11 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
           }
         ],
         "responses": {
@@ -471,7 +471,7 @@
     "/api/report/portfolio/stream": {
       "post": {
         "summary": "Stream Portfolio Report",
-        "description": "Progress and result of ``POST /api/report/portfolio``, as server-sent events.\n\nThe factor set is the tree's ``factor_set`` field, as for the plain endpoint.",
+        "description": "Progress and result of ``POST /api/report/portfolio``, as server-sent events.\n\nThe factor set is the tree's ``factor_set`` field, as for the plain endpoint; no model means\nthe set's default model.",
         "operationId": "stream_portfolio_report_api_report_portfolio_stream_post",
         "parameters": [
           {
@@ -541,18 +541,23 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "ff3",
-                "ff5",
-                "ff6",
-                "carhart"
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string",
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-              "default": "ff6",
               "title": "Model"
-            },
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+            }
           }
         ],
         "requestBody": {
@@ -604,7 +609,7 @@
     "/api/report/upload/stream": {
       "post": {
         "summary": "Stream Upload Report",
-        "description": "Progress and result of ``POST /api/report/upload``, as server-sent events.\n\nAn upload has no price download, so its steps start at the factor data; ``fx`` is a step\nwhen the record or the report is in euros.",
+        "description": "Progress and result of ``POST /api/report/upload``, as server-sent events.\n\nAn upload has no price download, so its steps start at the factor data; ``fx`` is a step\nwhen the record or the report is not in US dollars. Defaults are those of the factor set,\nas for the plain endpoint.",
         "operationId": "stream_upload_report_api_report_upload_stream_post",
         "requestBody": {
           "content": {
@@ -744,7 +749,7 @@
     "/api/report/portfolio": {
       "post": {
         "summary": "Portfolio Report",
-        "description": "The factor report of a backtested portfolio tree (kept in memory, never stored).\n\nThe tree is flattened to its instruments with a weight above 0. Prices come from Yahoo\n(adjusted close), the weights drift and reset to target at each month-end, and the net daily\nreturns go through the same factor analysis as a ticker. The unallocated weight is held in\nUSD cash, which earns the risk-free rate. Only instruments with a weight above 0 limit the\nwindow. The model defaults to ff6; a range or dates cut the analysis sample.",
+        "description": "The factor report of a backtested portfolio tree (kept in memory, never stored).\n\nThe tree is flattened to its instruments with a weight above 0. Prices come from Yahoo\n(adjusted close), the weights drift and reset to target at each month-end, and the net daily\nreturns go through the same factor analysis as a ticker. The unallocated weight is held in\nUSD cash, which earns the risk-free rate. Only instruments with a weight above 0 limit the\nwindow. The model defaults to ff6 for US and Europe and to the set's default for India\n(carhart; ff3 for the nowcast); a range or dates cut the analysis sample.",
         "operationId": "portfolio_report_api_report_portfolio_post",
         "parameters": [
           {
@@ -814,18 +819,23 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "ff3",
-                "ff5",
-                "ff6",
-                "carhart"
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string",
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-              "default": "ff6",
               "title": "Model"
-            },
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+            }
           }
         ],
         "requestBody": {
@@ -905,7 +915,7 @@
     "/api/report/{ticker}/ranges": {
       "get": {
         "summary": "Get Ranges",
-        "description": "Availability of every range preset for this ticker, with the reason when one is short.\n\n``ccy=EUR`` counts the days of the EUR report: a rate series that starts after the prices\nleaves fewer days. 503 when the exchange rates cannot be reached (USD does not need them).\nThe presets follow the dates of the chosen factor set (the Europe files start in 1990).",
+        "description": "Availability of every range preset for this ticker, with the reason when one is short.\n\nA ``ccy`` other than USD counts the days of that currency's report: a rate series that\nstarts after the prices leaves fewer days. 503 when the exchange rates cannot be reached.\nThe presets follow the dates of the chosen factor set (the Europe files start in 1990).",
         "operationId": "get_ranges_api_report__ticker__ranges_get",
         "parameters": [
           {
@@ -930,7 +940,7 @@
                     "INR"
                   ],
                   "type": "string",
-                  "description": "Reference currency of every figure: USD (default) or EUR."
+                  "description": "Reference currency of every figure: USD, EUR or INR; default: the factor set's currency."
                 },
                 {
                   "type": "null"
@@ -951,11 +961,11 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
           }
         ],
         "responses": {
@@ -1035,7 +1045,7 @@
     "/api/report/{ticker}": {
       "get": {
         "summary": "Get Report",
-        "description": "The factor report for a range preset or custom dates (neither: Full history).\n\n``ccy=EUR`` shows it in euros: returns converted with the exchange rate, cash at the euro\nrate, factors converted. The report then carries a ``currency`` block. 503 when the\nexchange rates or the euro rate cannot be reached (the USD view does not need them).\n``factor_set=europe`` uses the Developed Europe factors in place of the US ones; the report\nthen carries a ``factor_set`` field.",
+        "description": "The factor report for a range preset or custom dates (neither: Full history).\n\nA ``ccy`` other than USD shows it in that currency: returns converted with the exchange\nrate, cash at that currency's rate, factors converted when they are not already in it. The\nreport then carries a ``currency`` block. 503 when the exchange rates or the cash rate cannot\nbe reached. ``factor_set`` picks the factors (US, Developed Europe, IIMA India or its\nnowcast); a non-US set is named in the report's ``factor_set`` field.",
         "operationId": "get_report_api_report__ticker__get",
         "parameters": [
           {
@@ -1123,7 +1133,7 @@
                     "carhart"
                   ],
                   "type": "string",
-                  "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
                 },
                 {
                   "type": "null"
@@ -1145,7 +1155,7 @@
                     "INR"
                   ],
                   "type": "string",
-                  "description": "Reference currency of every figure: USD (default) or EUR."
+                  "description": "Reference currency of every figure: USD, EUR or INR; default: the factor set's currency."
                 },
                 {
                   "type": "null"
@@ -1166,11 +1176,11 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
           }
         ],
         "responses": {
@@ -1250,7 +1260,7 @@
     "/api/report/{ticker}/html": {
       "get": {
         "summary": "Get Report Html",
-        "description": "The offline HTML report for the same ticker and range, as a file download.",
+        "description": "The offline HTML report for the same ticker, range, currency and factor set as the\ndashboard view, as a file download.",
         "operationId": "get_report_html_api_report__ticker__html_get",
         "parameters": [
           {
@@ -1338,13 +1348,35 @@
                     "carhart"
                   ],
                   "type": "string",
-                  "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
                 },
                 {
                   "type": "null"
                 }
               ],
               "title": "Model"
+            }
+          },
+          {
+            "name": "ccy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "INR"
+                  ],
+                  "type": "string",
+                  "description": "Reference currency of every figure: USD, EUR or INR; default: the factor set's currency."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ccy"
             }
           },
           {
@@ -1359,11 +1391,11 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
           }
         ],
         "responses": {
@@ -2299,38 +2331,56 @@
             "description": "gross or net of fees; empty when unknown."
           },
           "model": {
-            "type": "string",
-            "enum": [
-              "ff3",
-              "ff5",
-              "ff6",
-              "carhart"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ff3",
+                  "ff5",
+                  "ff6",
+                  "carhart"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Model",
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-            "default": "ff5"
+            "description": "Factor model; default: the factor set's default model."
           },
           "record_currency": {
-            "type": "string",
-            "enum": [
-              "USD",
-              "EUR",
-              "INR"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "INR"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Record Currency",
-            "description": "Currency of the record itself: USD (default) or EUR.",
-            "default": "USD"
+            "description": "Currency of the record itself; default: the factor set's currency."
           },
           "ccy": {
-            "type": "string",
-            "enum": [
-              "USD",
-              "EUR",
-              "INR"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "INR"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Ccy",
-            "description": "Reference currency of the report: USD or EUR.",
-            "default": "USD"
+            "description": "Reference currency of the report; default: the factor set's currency."
           },
           "factor_set": {
             "type": "string",
@@ -2341,7 +2391,7 @@
               "india_nowcast"
             ],
             "title": "Factor Set",
-            "description": "Regional Fama-French factor set: us (default) or europe.",
+            "description": "Regional factor set: us (default), europe, india or india_nowcast.",
             "default": "us"
           }
         },

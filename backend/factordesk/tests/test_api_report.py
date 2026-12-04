@@ -501,6 +501,25 @@ def test_html_download_is_the_renderer_output_of_the_same_report(
     assert world.service.reports.started == 1
 
 
+def test_html_download_is_the_report_of_the_currency_and_set_on_screen(
+    world: World, client: ApiClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review WP2e: the download always asked for the USD report, whatever the dashboard showed.
+    rep = report_of(client.get("/api/report/SYN?range=5Y"))
+    asked: list[tuple[object, ...]] = []
+
+    async def fake_report(*args: object) -> FactorReport:
+        asked.append(args)
+        return rep
+
+    monkeypatch.setattr(world.service, "report", fake_report)
+    assert client.get("/api/report/SYN/html?range=5Y&ccy=EUR&model=ff6").status_code == 200
+    assert client.get("/api/report/SYN/html?range=5Y&factor_set=india").status_code == 200
+    assert [a[4:] for a in asked] == [("ff6", "EUR", "us"), ("carhart", "INR", "india")]
+    page = render_report_html(rep)
+    assert '<span class="chip">US factors, in US dollars</span>' in page
+
+
 def test_html_errors_are_api_errors(world: World, client: ApiClient) -> None:
     assert_api_error(client.get("/api/report/BRK%20B/html"), 422, "invalid_ticker")
     assert_api_error(client.get("/api/report/SYN/html?range=3Y&end=2014-01-02"), 400, "bad_range")

@@ -22,6 +22,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+from factordesk.factor_sets import factor_set_spec
 from factordesk.report.panel_registry import register_panel, registered_panels
 from factordesk.report.schema import (
     FACTOR_NAMES,
@@ -572,11 +573,20 @@ def _security_line(report: FactorReport) -> str:
     return f'<p class="coverage">{esc(text)}</p>' if text else ""
 
 
+def _basis_text(report: FactorReport) -> str:
+    """'India (IIMA) factors, in Indian rupees': the factor set and the reference currency."""
+    spec = factor_set_spec(report.factor_set or "us")
+    ccy = report.currency.reference if report.currency is not None else "USD"
+    return f"{spec.long_label} factors, in {_CURRENCY_NAMES.get(ccy, ccy)}"
+
+
 def _header(report: FactorReport) -> str:
     d = report.data
     items = _notice_items(report)
     ago = _plural(d.factors_days_behind, "day", "days")
-    chips = f'<span class="chip">Factor data ends {_d_long(d.factors_last_date)} ({ago} ago)</span>'
+    chips = f'<span class="chip">{esc(_basis_text(report))}</span>'
+    ends = f"Factor data ends {_d_long(d.factors_last_date)} ({ago} ago)"
+    chips += f'<span class="chip">{ends}</span>'
     if items:
         chips += (
             f'<a class="chip warn" href="#notice">{_plural(len(items), "warning", "warnings")}</a>'

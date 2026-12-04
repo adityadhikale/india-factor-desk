@@ -36,6 +36,7 @@ import { ReportView } from "./components/report/ReportView";
 import { Shell } from "./components/shell/Shell";
 import { defaultCurrencyForSet, useCurrency } from "./state/currency";
 import { useFactorSetNote } from "./state/factorSetNote";
+import { isIndiaSet } from "./state/factorSet";
 import type { FactorSet } from "./state/factorSet";
 import { addRecent, useRecent } from "./state/recent";
 import type { RollingWindowDays } from "./state/url";
@@ -73,7 +74,7 @@ function Dashboard() {
   const queryClient = useQueryClient();
   const [state, commit] = useUrlState();
   const factorSet = state.fs;
-  const [currency, setCurrency] = useCurrency(state.ccy, commit, defaultCurrencyForSet(factorSet));
+  const [currency, setCurrency] = useCurrency(state.ccy, commit, defaultCurrencyForSet(factorSet), factorSet);
   const [query, setQuery] = useState("");
   const [refreshMessage, setRefreshMessage] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -116,8 +117,13 @@ function Dashboard() {
   const title = track ? upload.variables?.name.trim() || TRACK_TITLE : (state.ticker ?? "");
 
   // The steps of the run: the expected list gives the names of the steps that have not started.
-  const uploadEuro = upload.variables?.recordCurrency === "EUR" || currency === "EUR";
-  const plan = expectedPlan({ prices: !track, fx: track ? uploadEuro : currency === "EUR" });
+  // An upload loads exchange rates when the record is converted, the factors are published in
+  // another currency, or the US sections read the dollar rate (as `upload_needs_fx` in the API).
+  const setCcy = defaultCurrencyForSet(factorSet);
+  const recordCcy = upload.variables?.recordCurrency ?? setCcy;
+  const uploadFx =
+    recordCcy !== currency || currency !== setCcy || (!isIndiaSet(factorSet) && currency !== "USD");
+  const plan = expectedPlan({ prices: !track, fx: track ? uploadFx : currency !== "USD" });
   const runKey = track ? UPLOAD_RUN : reportProgressKey(tickerState, currency);
   const progress = useRunProgress(runKey);
   const view = runView(progress, plan);
@@ -257,6 +263,7 @@ function Dashboard() {
               <TrackRecordInput
                 busy={pending}
                 progress={barFraction(view)}
+                factorSet={factorSet}
                 onRun={(input) => upload.mutate({ ...input, model: state.model, ccy: currency, factorSet })}
               />
               {shown !== undefined ? (

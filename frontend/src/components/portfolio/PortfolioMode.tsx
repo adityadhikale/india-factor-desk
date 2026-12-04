@@ -83,7 +83,7 @@ export function PortfolioMode({ state, currency, onCurrency, factorSet, onFactor
 
   // The steps of the run, the page that shows them and the reveal of the report that arrives.
   const progress = useRunProgress(PORTFOLIO_RUN);
-  const view = runView(progress, expectedPlan({ prices: true, fx: currency === "EUR" }));
+  const view = runView(progress, expectedPlan({ prices: true, fx: currency !== "USD" }));
   const visible = useRunVisible(pending, progress);
   const reveal = useReveal(run.data, pending, visible);
   useClearFinishedRun(PORTFOLIO_RUN, run.isSuccess);

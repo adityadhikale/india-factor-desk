@@ -6,7 +6,7 @@ import { DEFAULT_CURRENCY, defaultCurrencyForSet } from "../state/currency";
 import type { Currency } from "../state/currency";
 import { DEFAULT_FACTOR_SET, factorSetParam } from "../state/factorSet";
 import type { FactorSet } from "../state/factorSet";
-import { DEFAULT_MODEL, DEFAULT_RANGE, isSuggestQuery } from "../state/url";
+import { DEFAULT_MODEL, DEFAULT_RANGE, defaultModelForSet, isSuggestQuery } from "../state/url";
 import type { FactorModel, UrlState } from "../state/url";
 import { ApiRequestError, apiRequest, NETWORK_ERROR } from "./client";
 import { PORTFOLIO_RUN, recordFallback, recordStep, reportRunKey, startRun, UPLOAD_RUN } from "./runProgress";
@@ -239,11 +239,13 @@ export function uploadBody({ file, name, grossNet, model, recordCurrency, ccy, f
   body.append("file", file);
   if (name.trim() !== "") body.append("name", name.trim());
   if (grossNet !== "") body.append("gross_net", grossNet);
+  // Every field is sent: the form must not lean on the API's defaults, which are those of the US set.
   const resolvedSet = factorSet ?? DEFAULT_FACTOR_SET;
-  body.append("model", model ?? DEFAULT_MODEL);
-  body.append("record_currency", recordCurrency ?? defaultCurrencyForSet(resolvedSet));
-  if (ccy !== undefined && ccy !== defaultCurrencyForSet(resolvedSet)) body.append("ccy", ccy);
-  if (factorSet !== undefined && factorSet !== "us") body.append("factor_set", factorSet);
+  const native = defaultCurrencyForSet(resolvedSet);
+  body.append("model", model ?? defaultModelForSet(resolvedSet));
+  body.append("record_currency", recordCurrency ?? native);
+  body.append("ccy", ccy ?? native);
+  body.append("factor_set", resolvedSet);
   return body;
 }
 

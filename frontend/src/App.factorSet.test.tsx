@@ -128,7 +128,19 @@ describe("track record", () => {
     expect(bodies[0]).toMatch(/name="factor_set"\r\n\r\neurope\r\n/);
     fireEvent.click(radio("US"));
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies[1]).not.toMatch(/name="factor_set"/);
+    expect(bodies[1]).toMatch(/name="factor_set"\r\n\r\nus\r\n/);
+  });
+
+  it("starts the record's currency at the currency of the factor set", () => {
+    const checked = () =>
+      within(screen.getByRole("group", { name: "Record is in" }))
+        .getAllByRole<HTMLInputElement>("radio")
+        .find((r) => r.checked)?.value;
+    const india = renderAt("/?m=track");
+    expect(checked()).toBe("INR");
+    india.unmount();
+    renderAt("/?m=track&fs=us");
+    expect(checked()).toBe("USD");
   });
 });
 
