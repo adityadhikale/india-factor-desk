@@ -356,9 +356,11 @@ class _FakeBatch:
     def __init__(self, histories: dict[str, PriceHistory]) -> None:
         self.histories = histories
         self.calls = 0
+        self.builds = 0  # a build's first batch always holds the market proxy
 
     def fetch_many(self, tickers: Sequence[str]) -> BatchResult:
         self.calls += 1
+        self.builds += nc.MARKET_TICKER in tickers
         outcomes = tuple(
             TickerOutcome(ticker=t, history=self.histories[t])
             for t in dict.fromkeys(tickers)
@@ -454,13 +456,48 @@ def test_load_india_nowcast_builds_caches_and_serves(
 
     # Same session: served from the cache, nothing downloaded again.
     again = nc.load_india_nowcast("monthly", **kwargs)
-    assert batch.calls == 1
+    assert batch.builds == 1
     assert again.index[-1] > pd.Timestamp("2025-12-31")
     assert again.attrs["nowcast"]["nowcast_last_date"] == meta["nowcast_last_date"]
     status = nc.nowcast_status("daily", data_dir=tmp_path, now=NOW)
     assert status is not None
     assert status.last_date == date.fromisoformat(meta["nowcast_last_date"])
     assert not status.stale
+
+
+def test_a_first_build_tells_the_report_how_far_its_download_has_come(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first build takes minutes on the real universe; the report said nothing meanwhile.
+    from factordesk import progress
+    from factordesk.report.schema import ProgressStep
+
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    events: list[ProgressStep] = []
+    reporter = progress.StepReporter(progress.plan_of(), events.append)
+    with progress.reporting(reporter):
+        nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    details = [e.detail for e in events if e.detail is not None]
+    total = 2 + len(nc.HML_PROXY_TICKERS) + 210
+    assert details[0] == nc.build_progress_text(nc.FETCH_CHUNK, total)
+    assert details[-1] == nc.build_progress_text(total, total)
+    assert len(details) == -(-total // nc.FETCH_CHUNK)  # one line per download batch
+    assert {e.step for e in events if e.detail} == {"factors"}
+    assert [e.step for e in events if e.detail is None] == ["prices", "factors"]
+    assert not nc._PROGRESS  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_detail_after_a_later_step_is_dropped() -> None:
+    from factordesk import progress
+    from factordesk.report.schema import ProgressStep
+
+    events: list[ProgressStep] = []
+    reporter = progress.StepReporter(progress.plan_of(), events.append)
+    reporter.step("models")
+    reporter.detail("factors", "late")
+    assert all(e.detail is None for e in events)
+    reporter.detail("fx", "not in the plan")
+    assert [e.step for e in events] == ["prices", "factors", "models"]
 
 
 def test_load_india_nowcast_refuses_a_thin_universe(
@@ -629,7 +666,7 @@ def test_background_load_serves_the_stale_build_and_rebuilds_once(
     batch = kwargs["provider"]
     nc.load_india_nowcast("daily", now=NOW, **kwargs)
     first_stamp = nc.nowcast_stamp(tmp_path)
-    assert first_stamp is not None and batch.calls == 1
+    assert first_stamp is not None and batch.builds == 1
 
     later = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)  # a newer NSE session: the cache is due
     served = nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
@@ -641,12 +678,12 @@ def test_background_load_serves_the_stale_build_and_rebuilds_once(
         nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
         thread.join(timeout=60)
     assert not nc.nowcast_building(tmp_path)
-    assert batch.calls == 2
+    assert batch.builds == 2
     assert nc.nowcast_stamp(tmp_path) != first_stamp
 
     # Same session again: the new build is current, nothing is started.
     nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
-    assert batch.calls == 2
+    assert batch.builds == 2
 
 
 def test_background_build_failure_keeps_serving_the_cache(

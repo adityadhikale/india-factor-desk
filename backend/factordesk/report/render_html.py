@@ -829,7 +829,9 @@ def _exposure_reading(stats: Sequence[FactorStat]) -> str:
         b = _fin(s.beta)
         if b is None:
             continue
-        if not _is_reliable(s):
+        # A style beta that is clear but moves the return by under 1% a year is no tilt either
+        small = s.name != "Mkt-RF" and s.material is False
+        if not _is_reliable(s) or small:
             quiet.append(f"{_plain_name(s.name).lower() or s.name} ({s.name})")
             continue
         if s.name == "Mkt-RF":
@@ -851,6 +853,25 @@ def _exposure_reading(stats: Sequence[FactorStat]) -> str:
         q = ", ".join(quiet[:-1]) + " or " + quiet[-1] if len(quiet) > 1 else quiet[0]
         text += f" There is no clear tilt to {q}."
     return text.strip()
+
+
+MATERIAL_TEXT = (
+    "Material marks a beta whose exposure moves the return by at least 1% a year: |beta| times "
+    "the factor's annual volatility. It is about size, not significance: a beta can be "
+    "significant and small, or large and noisy."
+)
+
+
+def _material_cue(s: FactorStat) -> str:
+    """The Material cue of a beta, with its yearly size as the tooltip ('' when not material)."""
+    if not s.material or s.exposure_annual is None or s.factor_vol_annual is None:
+        return ""
+    tip = (
+        f"Material: a typical year's move in {s.name} (volatility "
+        f"{_pct(s.factor_vol_annual, 1, signed=False)}) moves the return by about "
+        f"{_pct(s.exposure_annual, 1, signed=False)} through this beta, at least 1% a year."
+    )
+    return f'<span class="cue-material" title="{esc(tip)}">Material</span>'
 
 
 def _exposures_panel(report: FactorReport) -> str:
@@ -903,7 +924,7 @@ def _exposures_panel(report: FactorReport) -> str:
             f'<tr id="beta-{esc(s.name)}" class="{"ns" if ns else ""}" tabindex="-1">'
             f"{_name_cell(s.name, _plain_name(s.name))}{_bar_cell(tip, ticks, lo, hi, marks)}"
             f'<td class="num strong">{esc(_sgn(b))}</td><td class="num">{esc(_tstat(s.z))}</td>'
-            f'<td class="num sig">{"No" if ns else "Yes"}</td>'
+            f'<td class="num sig">{"No" if ns else "Yes"}{_material_cue(s)}</td>'
             f'<td class="num">{esc(_sgn(a)) if a is not None else "&#8211;"}</td></tr>'
         )
     legend = _legend(
@@ -923,6 +944,7 @@ def _exposures_panel(report: FactorReport) -> str:
     fold = [
         "Reliable means the Benjamini-Hochberg adjusted p is below 0.05 (Yes in the Significant "
         "column); noise means it is not (No, shown faded).",
+        MATERIAL_TEXT,
         g.caption,
         f"The diamond and the Avg {win}d column are the mean of the overlapping rolling estimates.",
         *_label_texts(report, g.labels),

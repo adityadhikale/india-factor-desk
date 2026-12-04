@@ -3942,6 +3942,42 @@
             ],
             "title": "Interpretation",
             "description": "Plain-English reading; generated only for reliable betas."
+          },
+          "factor_vol_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Vol Annual",
+            "description": "Volatility of the factor on the regression rows, sqrt(P) x sd (decimal a year). None where not computed."
+          },
+          "exposure_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exposure Annual",
+            "description": "|beta| x factor_vol_annual: the yearly return a typical factor move gives (decimal). None where not computed."
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material",
+            "description": "True when exposure_annual is at least 1% a year. Independent of the tag: a beta can be significant and small, or large and noisy. None where not computed."
           }
         },
         "additionalProperties": false,
@@ -3956,7 +3992,10 @@
           "ci_low",
           "ci_high",
           "tag",
-          "interpretation"
+          "interpretation",
+          "factor_vol_annual",
+          "exposure_annual",
+          "material"
         ],
         "title": "FactorStat",
         "description": "Full-sample OLS coefficient for one factor. ``beta`` is a unitless sensitivity."
@@ -6714,6 +6753,18 @@
             "minimum": 1.0,
             "title": "Total",
             "description": "Number of steps in this run."
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "How far a long step has come (the nowcast's first build), shown under it; None on an ordinary step event. A detail event repeats the step it belongs to."
           }
         },
         "additionalProperties": false,
@@ -6722,7 +6773,8 @@
           "step",
           "label",
           "index",
-          "total"
+          "total",
+          "detail"
         ],
         "title": "ProgressStep",
         "description": "Data of an ``event: step`` of a ``.../stream`` endpoint: a step the run has reached."

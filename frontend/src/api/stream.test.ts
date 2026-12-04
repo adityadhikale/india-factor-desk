@@ -24,6 +24,7 @@ async function collect(chunks: (string | Uint8Array)[]): Promise<SseMessage[]> {
 const step = (index: number, total: number, id: ProgressStep["step"], label: string): ProgressStep => ({
   step: id,
   label,
+  detail: null,
   index,
   total,
 });

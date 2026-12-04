@@ -10,7 +10,7 @@ const labels = {
   models: "Fitting the models",
   sections: "Building the sections",
 } as const;
-const ev = (index: number, total: number, id: keyof typeof labels): ProgressStep => ({ step: id, label: labels[id], index, total });
+const ev = (index: number, total: number, id: keyof typeof labels, detail: string | null = null): ProgressStep => ({ step: id, label: labels[id], index, total, detail });
 const progress = (...steps: ProgressStep[]): RunProgress => ({ steps, plain: false });
 const states = (p: RunProgress, plan = expectedPlan({ prices: true, fx: true }), failed = false) => runView(p, plan, failed).rows.map((r) => r.state);
 
@@ -89,5 +89,14 @@ describe("the progress store", () => {
     expect(getRunProgress("a")).toEqual({ steps: [], plain: true });
     startRun("a");
     expect(getRunProgress("a")).toBe(NO_PROGRESS);
+  });
+
+  it("shows a detail line under the running step only", () => {
+    const p = progress(ev(1, 4, "prices"), ev(2, 4, "factors"), ev(2, 4, "factors", "Building the India nowcast: 50 of 215 prices downloaded"));
+    const rows = runView(p, expectedPlan({ prices: true, fx: false })).rows;
+    expect(rows.map((r) => r.detail)).toEqual([null, "Building the India nowcast: 50 of 215 prices downloaded", null, null]);
+    expect(rows.map((r) => r.state)).toEqual(["done", "running", "waiting", "waiting"]);
+    const later = runView(progress(...p.steps, ev(3, 4, "models")), expectedPlan({ prices: true, fx: false })).rows;
+    expect(later.every((r) => r.detail === null)).toBe(true);
   });
 });

@@ -36,9 +36,14 @@ def plan_of(*, prices: bool = True, fx: bool = False) -> list[ProgressStepId]:
 class Reporter(Protocol):
     def step(self, step_id: ProgressStepId) -> None: ...
 
+    def detail(self, step_id: ProgressStepId, text: str) -> None: ...
+
 
 class _Silent:
     def step(self, step_id: ProgressStepId) -> None:
+        return None
+
+    def detail(self, step_id: ProgressStepId, text: str) -> None:
         return None
 
 
@@ -49,6 +54,11 @@ _reporter: ContextVar[Reporter] = ContextVar("factordesk_progress_reporter", def
 def step(step_id: ProgressStepId) -> None:
     """Say that the run has reached ``step_id``."""
     _reporter.get().step(step_id)
+
+
+def detail(step_id: ProgressStepId, text: str) -> None:
+    """Say how far a long step has come (the nowcast's first build), as a line under it."""
+    _reporter.get().detail(step_id, text)
 
 
 @contextmanager
@@ -90,3 +100,22 @@ class StepReporter:
                         total=len(self._plan),
                     )
                 )
+
+    def detail(self, step_id: ProgressStepId, text: str) -> None:
+        """Send ``step_id`` again with ``text`` under it (reaching it first if need be)."""
+        if step_id not in self._plan:
+            return
+        self.step(step_id)
+        position = self._plan.index(step_id)
+        with self._lock:
+            if self._next != position + 1:  # a later step has started: the line is stale
+                return
+            self._emit(
+                ProgressStep(
+                    step=step_id,
+                    label=LABELS[step_id],
+                    index=position + 1,
+                    total=len(self._plan),
+                    detail=text,
+                )
+            )

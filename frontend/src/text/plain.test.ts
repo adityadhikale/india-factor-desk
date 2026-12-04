@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FactorStat } from "../api/types";
 import { mockReport } from "../test/fixture";
-import { exposureReading, plainName, tagText, WARN_PLAIN, warningSummary } from "./plain";
+import { exposureReading, isLean, plainName, tagText, WARN_PLAIN, warningSummary } from "./plain";
 
 describe("plain text", () => {
   it("words estimate tags as significant or not significant", () => {
@@ -73,5 +73,13 @@ describe("plain text", () => {
     expect(text).toContain("There is no clear tilt to investment (CMA) or momentum (Mom).");
     expect(exposureReading([make("Mom", -0.2)])).toBe("Over this window the stock leans toward recent losers (Mom −0.200).");
     expect(exposureReading([make("Mom", 0.2)])).toContain("recent winners (Mom +0.200)");
+  });
+
+  it("leans only on a significant beta that is material, when the report says so", () => {
+    const base = { name: "HML", beta: 0.08, tag: "reliable" } as FactorStat;
+    expect(isLean({ ...base, material: false })).toBe(false); // clear, but under 1% a year
+    expect(isLean({ ...base, beta: 0.03, material: true })).toBe(true); // small beta, volatile factor
+    expect(isLean({ ...base, material: null })).toBe(true); // no size: the |beta| floor
+    expect(isLean({ ...base, tag: "noise", material: true })).toBe(false);
   });
 });

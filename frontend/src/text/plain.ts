@@ -63,9 +63,14 @@ export function warningSummary(warnings: readonly ReportWarning[]): string {
 /** Smallest style beta (absolute) that counts as a lean; a smaller significant beta is too small to describe. */
 export const MIN_LEAN = 0.05;
 
-/** The one rule for mentioning a style lean, the same for every factor including Mom: significant and not negligible. */
+/**
+ * The one rule for mentioning a style lean, the same for every factor including Mom: significant
+ * and not negligible. Not negligible is the report's Material cue (|beta| x factor volatility of at
+ * least 1% a year) when the report has it, else |beta| of at least MIN_LEAN.
+ */
 export function isLean(f: FactorStat): boolean {
-  return f.tag === "reliable" && f.beta !== null && Math.abs(f.beta) >= MIN_LEAN;
+  if (f.tag !== "reliable" || f.beta === null) return false;
+  return typeof f.material === "boolean" ? f.material : Math.abs(f.beta) >= MIN_LEAN;
 }
 
 /** The reading line of the exposures panel (H.2). */

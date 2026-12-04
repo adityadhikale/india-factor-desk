@@ -218,4 +218,17 @@ describe("ExposuresPanel with statistics off (dashboard spec DV5)", () => {
     expect(cells.slice(1).map((c) => c.textContent)).toEqual(["+0.998", "Yes"]);
     expect(container.querySelector("table.bars")?.className).toBe("bars cols-2");
   });
+
+  it("marks a material beta next to its significance, with its yearly size in the tooltip", () => {
+    const r = cloneReport();
+    const [first, second] = r.regression.factors;
+    if (!first || !second) throw new Error("fixture needs two factors");
+    Object.assign(first, { factor_vol_annual: 0.16, exposure_annual: 0.16, material: true });
+    Object.assign(second, { factor_vol_annual: 0.05, exposure_annual: 0.002, material: false });
+    const { container } = render(<ExposuresPanel report={r} />, statsOn);
+    const cue = within(rowOf(container, first.name)).getByText("Material");
+    expect(cue.getAttribute("title")).toContain("about 16.0%");
+    expect(within(rowOf(container, second.name)).queryByText("Material")).toBeNull();
+    expect(exposureModel(r).rows[0]?.material).toBe(true);
+  });
 });

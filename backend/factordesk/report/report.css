@@ -215,6 +215,7 @@ td.num.strong { color: var(--ink); font-weight: 560; }
 td.num.range { white-space: normal; }
 tr.ns td.num.strong { color: var(--ink-2); font-weight: 450; }
 tr.ns td.sig { color: var(--ink-3); }
+td.sig .cue-material { display: block; font-size: var(--fs-1); font-weight: 500; letter-spacing: 0.02em; color: var(--ink-2); }
 tbody tr:target > * { background: var(--sunk); }
 tbody tr:target > th { box-shadow: inset 2px 0 0 var(--ink); }
 tr.total th, tr.total td { border-top: 1px solid var(--border); }

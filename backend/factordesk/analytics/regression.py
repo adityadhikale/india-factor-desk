@@ -77,6 +77,9 @@ def t_975(df: int) -> float:
 
 LARGE_ALPHA = 0.03
 """|alpha_ann| at or above which an insignificant alpha is explained (M3.2)."""
+MATERIAL_EXPOSURE_ANNUAL = 0.01
+"""A beta is material when |beta| x the factor's annual volatility is at least this (1% a
+year): the exposure then moves the return by an amount worth reading, whatever its t."""
 VIF_WARN = 5.0
 VIF_STRONG = 10.0
 KAPPA_WARN = 30.0
@@ -88,6 +91,16 @@ ZERO_SD_RELATIVE = 1e-12
 """A column whose sd is below this fraction of its largest absolute value is constant."""
 
 _DEFAULT_NAMES: tuple[str, ...] = tuple(DISPLAY_NAMES[c] for c in FACTOR_CODES)
+
+
+def exposure_size(beta: float, factor_vol_annual: float) -> float:
+    """|beta| x the factor's annual volatility: the yearly return a typical factor move gives."""
+    return abs(beta) * factor_vol_annual
+
+
+def is_material(beta: float, factor_vol_annual: float) -> bool:
+    """True when ``exposure_size`` reaches ``MATERIAL_EXPOSURE_ANNUAL``."""
+    return exposure_size(beta, factor_vol_annual) >= MATERIAL_EXPOSURE_ANNUAL
 
 
 def unexplained_shares(x: FloatArray) -> tuple[NDArray[np.bool_], FloatArray]:

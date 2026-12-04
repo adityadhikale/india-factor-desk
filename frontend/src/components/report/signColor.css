@@ -9,3 +9,4 @@ rect.bar-pos.faded { stroke: var(--pos); }
 rect.bar-neg.faded { stroke: var(--neg); }
 /* Factor exposures: the evidence word carries weight in ink. */
 td.sig.yes { color: var(--ink); font-weight: 600; }
+td.sig .cue-material { display: block; font-size: var(--fs-cap); font-weight: 500; letter-spacing: 0.02em; color: var(--ink-2); }

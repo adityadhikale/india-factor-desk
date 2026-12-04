@@ -102,7 +102,17 @@ SORT_SETTINGS = SortSettings()
 NOWCAST_SETTINGS = NowcastSettings(calibration_start=CALIBRATION_START)
 SOURCE_URL = FACTOR_SET_SPECS["india_nowcast"].source_url
 
+FETCH_CHUNK = 50
+"""Tickers downloaded per batch call, so a build can say how far its download has come."""
+PROGRESS_POLL_SECONDS = 2.0
+"""How often a request waiting on a running build re-reads its progress."""
+
+type ProgressFn = Callable[[int, int], None]
+"""Called with (prices fetched so far, prices to fetch) after each download batch."""
+
 _LAST_ATTEMPT: dict[Path, datetime] = {}
+_PROGRESS: dict[Path, tuple[int, int]] = {}
+"""Prices fetched and to fetch of the build running for each cache directory."""
 _BUILDS: dict[Path, threading.Thread] = {}
 """The background build running for each cache directory (at most one)."""
 _BUILDS_LOCK = threading.Lock()
@@ -229,17 +239,28 @@ def _returns_on(history: PriceHistory, calendar: pd.DatetimeIndex) -> pd.Series:
     return adj / adj.shift(1) - 1.0
 
 
-def _fetch_all(provider: BatchPriceProvider, tickers: Sequence[str]) -> dict[str, PriceHistory]:
+def _fetch_all(
+    provider: BatchPriceProvider,
+    tickers: Sequence[str],
+    on_progress: ProgressFn | None = None,
+) -> dict[str, PriceHistory]:
     """The histories of ``tickers``; a constituent whose prices fail the audit is left out.
 
     A history with audit errors would bend the size sort and the calibration, so it is dropped
-    from the universe and logged, never used silently.
+    from the universe and logged, never used silently. The download runs in batches of
+    ``FETCH_CHUNK``; ``on_progress`` hears the count after each one.
     """
-    result = provider.fetch_many(list(tickers))
-    for failure in result.failures:
-        logger.info("Nowcast input %s unavailable: %s", failure.ticker, failure.message)
+    histories: dict[str, PriceHistory] = {}
+    total = len(tickers)
+    for start in range(0, total, FETCH_CHUNK):
+        result = provider.fetch_many(list(tickers[start : start + FETCH_CHUNK]))
+        for failure in result.failures:
+            logger.info("Nowcast input %s unavailable: %s", failure.ticker, failure.message)
+        histories.update(result.histories)
+        if on_progress is not None:
+            on_progress(min(start + FETCH_CHUNK, total), total)
     kept: dict[str, PriceHistory] = {}
-    for ticker, history in result.histories.items():
+    for ticker, history in histories.items():
         errors = [f for f in audit_history(history).findings if f.severity == "error"]
         if errors:
             codes = ", ".join(sorted({e.code for e in errors}))
@@ -395,6 +416,7 @@ def _build(
     shares_fetcher: SharesFetcher,
     rate_fetch: Callable[[str], str] | None,
     refresh_universe: bool,
+    on_progress: ProgressFn | None = None,
 ) -> dict[Frequency, pd.DataFrame]:
     _LAST_ATTEMPT[fdir] = now
     library = load_india("daily", data_dir=data_dir, now=now)
@@ -407,7 +429,16 @@ def _build(
         raise NowcastBuildError(f"the short rate {RATE_SERIES} is unavailable: {exc}") from exc
     shares, as_of = load_universe(fdir, now, fetch, shares_fetcher, refresh=refresh_universe)
     tickers = [MARKET_TICKER, LARGE_CAP_TICKER, *HML_PROXY_TICKERS, *shares]
-    histories = _fetch_all(provider, tickers)
+
+    def record(done: int, total: int) -> None:
+        _PROGRESS[fdir] = (done, total)
+        if on_progress is not None:
+            on_progress(done, total)
+
+    try:
+        histories = _fetch_all(provider, tickers, record)
+    finally:
+        _PROGRESS.pop(fdir, None)
     inputs, counts = gather_inputs(library, shares, histories, rate)
     try:
         result = build_nowcast(inputs, NOWCAST_SETTINGS)
@@ -471,6 +502,26 @@ def nowcast_building(data_dir: Path | None = None) -> bool:
     return running is not None and running.is_alive()
 
 
+def build_progress_text(done: int, total: int) -> str:
+    """The step detail a report shows while the first nowcast build downloads its prices."""
+    return f"Building the India nowcast: {done} of {total} prices downloaded"
+
+
+def _report_progress(done: int, total: int) -> None:
+    from factordesk import progress
+
+    progress.detail("factors", build_progress_text(done, total))
+
+
+def _wait_for(fdir: Path, running: threading.Thread) -> None:
+    """Wait for the running build, telling the report how far its download has come."""
+    while running.is_alive():
+        running.join(PROGRESS_POLL_SECONDS)
+        state = _PROGRESS.get(fdir)
+        if state is not None:
+            _report_progress(*state)
+
+
 def nowcast_stamp(data_dir: Path | None = None) -> str | None:
     """Identity of the cached build (its session and build time), or None when nothing is
     cached. Cheap: reads the metadata file only. A new build gives a new stamp."""
@@ -512,7 +563,7 @@ def load_india_nowcast(
     fdir = _dir(data_dir)
     session = latest_completed_session(now.astimezone(UTC), LARGE_CAP_TICKER)
 
-    def build() -> pd.DataFrame:
+    def build(on_progress: ProgressFn | None = None) -> pd.DataFrame:
         return _build(
             fdir,
             now,
@@ -523,6 +574,7 @@ def load_india_nowcast(
             shares_fetcher=yahoo_shares if shares_fetcher is None else shares_fetcher,
             rate_fetch=rate_fetch,
             refresh_universe=refresh,
+            on_progress=on_progress,
         )[frequency]
 
     cached = _read(fdir, frequency)
@@ -530,10 +582,10 @@ def load_india_nowcast(
         with _BUILDS_LOCK:
             running = _BUILDS.get(fdir)
         if running is not None and running.is_alive():
-            running.join()  # the first build is already under way: wait for it
+            _wait_for(fdir, running)  # the first build is already under way: wait for it
             cached = _read(fdir, frequency)
     if cached is None or refresh:
-        return build()
+        return build(_report_progress)  # the report waits for it: say how far it has come
     frame, meta = cached
     if _due(meta, session) and _retry_allowed(fdir, now):
         if background:

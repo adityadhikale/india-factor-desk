@@ -1409,6 +1409,21 @@ export interface components {
              * @description Plain-English reading; generated only for reliable betas.
              */
             interpretation: string | null;
+            /**
+             * Factor Vol Annual
+             * @description Volatility of the factor on the regression rows, sqrt(P) x sd (decimal a year). None where not computed.
+             */
+            factor_vol_annual: number | null;
+            /**
+             * Exposure Annual
+             * @description |beta| x factor_vol_annual: the yearly return a typical factor move gives (decimal). None where not computed.
+             */
+            exposure_annual: number | null;
+            /**
+             * Material
+             * @description True when exposure_annual is at least 1% a year. Independent of the tag: a beta can be significant and small, or large and noisy. None where not computed.
+             */
+            material: boolean | null;
         };
         /**
          * FactorVintage
@@ -2729,6 +2744,11 @@ export interface components {
              * @description Number of steps in this run.
              */
             total: number;
+            /**
+             * Detail
+             * @description How far a long step has come (the nowcast's first build), shown under it; None on an ordinary step event. A detail event repeats the step it belongs to.
+             */
+            detail: string | null;
         };
         /**
          * ProxyBeta

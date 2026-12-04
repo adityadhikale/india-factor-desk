@@ -59,7 +59,13 @@ from factordesk.analytics.diagnostics import (
     NOTE as DIAGNOSTICS_NOTE,
 )
 from factordesk.analytics.models import model_codes
-from factordesk.analytics.regression import Z_975, FullSampleRegression, run_regression
+from factordesk.analytics.regression import (
+    Z_975,
+    FullSampleRegression,
+    exposure_size,
+    is_material,
+    run_regression,
+)
 from factordesk.analytics.rolling import (
     PRIMARY_WINDOW,
     WINDOWS,
@@ -341,11 +347,25 @@ def _audit_status(report: AuditReport) -> AuditStatus:
 
 
 # ----------------------------------------------------------------------------- sections
+def _size_of(beta: float | None, vol: float | None) -> tuple[float | None, bool | None]:
+    """``exposure_annual`` and ``material`` of one beta (None, None when either is missing)."""
+    if beta is None or vol is None:
+        return None, None
+    return exposure_size(beta, vol), is_material(beta, vol)
+
+
 def _regression_section(
-    reg: FullSampleRegression, info: SampleInfo, gate_fired: bool = False
+    reg: FullSampleRegression,
+    info: SampleInfo,
+    gate_fired: bool = False,
+    factor_vols: Sequence[float] | None = None,
 ) -> Regression:
     fit = reg.fit
     n_betas = len(reg.names)
+    vols: list[float | None] = (
+        [None] * n_betas if factor_vols is None else [_finite(v) for v in factor_vols]
+    )
+    sizes = [_size_of(_finite(fit.params[i + 1]), vols[i]) for i in range(n_betas)]
     factors = [
         FactorStat(
             name=reg.names[i],
@@ -358,6 +378,9 @@ def _regression_section(
             ci_high=_finite(fit.ci_high[i + 1]),
             tag=reg.beta_tags[i],
             interpretation=reg.interpretations[i],
+            factor_vol_annual=vols[i],
+            exposure_annual=sizes[i][0],
+            material=sizes[i][1],
         )
         for i in range(len(reg.names))
     ]
@@ -1341,7 +1364,12 @@ def assemble_subject_report(
     progress.step("sections")
     core = CoreSections(
         data=data,
-        regression=_regression_section(reg, info, gate is not None and gate.fired),
+        regression=_regression_section(
+            reg,
+            info,
+            gate is not None and gate.fired,
+            [float(v) for v in risk_contribution_for(sample, reg).sigma_ann],
+        ),
         rolling=rolling_sections,
         average_beta=average,
         return_contribution=_return_section(

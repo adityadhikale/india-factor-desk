@@ -264,6 +264,21 @@ class FactorStat(FrozenModel):
     interpretation: str | None = Field(
         description="Plain-English reading; generated only for reliable betas."
     )
+    factor_vol_annual: float | None = Field(
+        default=None,
+        description="Volatility of the factor on the regression rows, sqrt(P) x sd (decimal a "
+        "year). None where not computed.",
+    )
+    exposure_annual: float | None = Field(
+        default=None,
+        description="|beta| x factor_vol_annual: the yearly return a typical factor move gives "
+        "(decimal). None where not computed.",
+    )
+    material: bool | None = Field(
+        default=None,
+        description="True when exposure_annual is at least 1% a year. Independent of the tag: "
+        "a beta can be significant and small, or large and noisy. None where not computed.",
+    )
 
 
 class CorrPair(FrozenModel):
@@ -881,6 +896,11 @@ class ProgressStep(FrozenModel):
     label: str
     index: int = Field(ge=1, description="Position of the step in this run, from 1.")
     total: int = Field(ge=1, description="Number of steps in this run.")
+    detail: str | None = Field(
+        default=None,
+        description="How far a long step has come (the nowcast's first build), shown under it; "
+        "None on an ordinary step event. A detail event repeats the step it belongs to.",
+    )
 
 
 class ApiErrorEvent(ApiError):
