@@ -144,6 +144,10 @@ STALE_AFTER_DAYS = factor_data.STALE_AFTER_DAYS
 logger = logging.getLogger(__name__)
 
 NOTE_VINTAGE = "Uses the current Fama-French data vintage; historical factor values can be revised."
+NOTE_VINTAGE_IIMA = (
+    "Uses the latest IIM Ahmedabad factor release (published about three times a year); "
+    "historical factor values can be revised between releases."
+)
 NOTE_SURVIVORSHIP = (
     "Only tickers that exist today can be analysed. Results for survivors are not "
     "representative of companies that were delisted."
@@ -170,7 +174,8 @@ NOTE_EUROPE_FACTORS_SERIES = (
 NOTE_INDIA_FACTORS = (
     "The factors are Indian Fama-French-Momentum factors from the IIM Ahmedabad data library "
     "(Agarwalla, Jacob and Varma, 2013), built in Indian rupees with the 91-day Treasury bill as "
-    "the risk-free rate. US-only sections (shrunk betas, world beta, macro, energy) are hidden."
+    "the risk-free rate. The shrunk-betas section is left out because its prior comes from US "
+    "factor portfolios."
 )
 NOTE_INDIA_FACTORS_SERIES = (
     "The factors are Indian Fama-French-Momentum factors from the IIM Ahmedabad data library "
@@ -183,7 +188,8 @@ NOTE_INDIA_NOWCAST = (
     "the Nifty 500, SMB from a size and momentum sort of today's Nifty Total Market constituents, "
     "HML from index return spreads (a proxy, low confidence) and RF from the 3-month interbank "
     "rate, each calibrated on the overlap with the library. Momentum is not nowcast, so Carhart "
-    "and the alpha strip end at the library's last date. US-only sections are hidden."
+    "and the alpha strip end at the library's last date. The shrunk-betas section is left out "
+    "because its prior comes from US factor portfolios."
 )
 NOTE_INDIA_NOWCAST_SERIES = (
     "The factors are the IIM Ahmedabad Indian Fama-French-Momentum factors (Agarwalla, Jacob and "
@@ -611,9 +617,21 @@ def _risk_section(
     )
 
 
-def _price_section(subject: ReturnSubject, coverage_end: date) -> PriceSeries:
-    """The subject's levels for the chart: adjusted close of a ticker, NAV or growth index else."""
+FUND_REBASE_LEVEL = 100.0
+"""A converted fund NAV starts at this level on the chart."""
+
+
+def _price_section(
+    subject: ReturnSubject, coverage_end: date, *, rebase: bool = False
+) -> PriceSeries:
+    """The subject's levels for the chart: adjusted close of a ticker, NAV or growth index else.
+
+    With ``rebase`` the levels start at 100 on their first finite value: a fund NAV converted out
+    of rupees (about 0.2 in US dollars) is unreadable as a level; the returns are unchanged."""
     adj = subject.levels.to_numpy(dtype=np.float64)
+    finite = adj[np.isfinite(adj)]
+    if rebase and finite.size and finite[0] > 0:
+        adj = adj / finite[0] * FUND_REBASE_LEVEL
     return PriceSeries(
         dates=_dates(subject.calendar),
         adj_close=[float(v) if math.isfinite(v) else None for v in adj],
@@ -1120,12 +1138,17 @@ def _model_frame(factor_frame: pd.DataFrame, model: FactorModel) -> pd.DataFrame
     return out
 
 
-def _label_text(present: Mapping[str, object | None], subject: ReturnSubject) -> dict[str, str]:
+def _label_text(
+    present: Mapping[str, object | None], subject: ReturnSubject, vintage_note: str
+) -> dict[str, str]:
     """``report_label_text``, with the footnotes worded for the subject: a ticker keeps its own
-    wording, a portfolio or an uploaded record says "series"."""
+    wording, a portfolio or an uploaded record says "series"; the vintage footnote names the
+    factor library of the set (Fama-French or IIM Ahmedabad)."""
     texts = report_label_text(present)
     if subject.kind != "ticker" and "L-KTAIL" in texts:
         texts["L-KTAIL"] = L_KTAIL_SERIES
+    if "L-VINTAGE" in texts:
+        texts["L-VINTAGE"] = vintage_note
     return texts
 
 
@@ -1315,7 +1338,11 @@ def assemble_subject_report(
         five_day_regression=_five_day_section(
             five, gate, sample.n, info, None if is_daily else NOT_DAILY_FIVE_DAY
         ),
-        price_series=_price_section(subject, sample.factor_last_date),
+        price_series=_price_section(
+            subject,
+            sample.factor_last_date,
+            rebase=subject.kind == "fund" and reference_currency != "INR",
+        ),
     )
     ctx = SectionContext(
         ticker=subject.label,
@@ -1356,10 +1383,11 @@ def assemble_subject_report(
         "india": NOTE_INDIA_FACTORS_SERIES,
         "india_nowcast": NOTE_INDIA_NOWCAST_SERIES,
     }
+    vintage_note = NOTE_VINTAGE_IIMA if spec.region == "india" else NOTE_VINTAGE
     if subject.kind == "ticker":
-        notes = [NOTE_DESC, NOTE_VINTAGE, _ticker_notes[factor_set], NOTE_SURVIVORSHIP]
+        notes = [NOTE_DESC, vintage_note, _ticker_notes[factor_set], NOTE_SURVIVORSHIP]
     else:
-        notes = [NOTE_DESC, NOTE_VINTAGE, _series_notes[factor_set]]
+        notes = [NOTE_DESC, vintage_note, _series_notes[factor_set]]
     if not is_daily:
         notes.append(NOTE_MONTHLY_TEMPLATE.format(k=len(codes) + 1))
     if model == "ff6":
@@ -1388,7 +1416,7 @@ def assemble_subject_report(
             "price_series": core.price_series,
             "warnings": _warnings(sample, reg, audit, days_behind, gate),
             "notes": notes,
-            "label_text": _label_text(present, subject),
+            "label_text": _label_text(present, subject, vintage_note),
             **present,
         }
     )

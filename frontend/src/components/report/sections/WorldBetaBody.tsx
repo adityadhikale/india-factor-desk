@@ -197,6 +197,16 @@ export function WorldBetaBody({ report }: ReportPanelProps) {
     });
   }
   const europeReading = europe?.comparison_text ?? null;
+  // A benchmark block that ran but gave no fit says why, instead of dropping its row.
+  const missing = (
+    [
+      ["Europe", s.europe, europe],
+      ["Nifty 50", s.india, india],
+      ["MSCI EM", s.em, em],
+    ] as const
+  )
+    .filter(([, block, ok]) => block != null && ok === null)
+    .map(([label, block]) => `${label}: ${(block?.reason ?? "not computed").replace(/\.+$/, "")}.`);
   const domain = domainOf(rows);
   const numberColumns = stats ? 4 : 2;
   const style = { "--wb-cols": numberColumns } as CSSProperties;
@@ -204,12 +214,13 @@ export function WorldBetaBody({ report }: ReportPanelProps) {
     <Panel
       id="world-beta"
       title={TITLE}
-      legend={<div className="pm">{`Quick estimate, ${count(world ? s.sample.n : (europe?.n_days ?? 0))} days, one-factor`}</div>}
+      legend={<div className="pm">{`Quick estimate, ${rows[0]?.days ?? "0"} days, one-factor`}</div>}
       outcome={world ? worldBetaLead(report) : null}
       footnote={footnote(report)}
       how={how(report, s, europe)}
     >
       {europeReading ? <p className="reading">{europeReading}</p> : null}
+      {missing.length ? <p className="reading wb-missing">{missing.join(" ")}</p> : null}
       <table role="table" className="bars wb" style={style}>
         <caption className="vh">{CAPTION}</caption>
         <thead role="rowgroup">

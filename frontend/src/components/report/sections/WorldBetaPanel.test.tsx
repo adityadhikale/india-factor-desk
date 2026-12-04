@@ -255,3 +255,14 @@ describe("world beta model", () => {
     expect(europeOk({ ...s, europe: s.europe && { ...s.europe, status: "failed" } })).toBeNull();
   });
 });
+
+describe("WorldBetaBody failed benchmark blocks", () => {
+  it("says why a benchmark block failed instead of dropping it silently", () => {
+    const report = reportWith((s) => {
+      if (!s.europe) throw new Error("the fixture has no Europe block");
+      s.india = { ...s.europe, status: "failed", reason: "The Nifty 50 index prices could not be fetched.", label: "Nifty 50", proxy: "^NSEI", benchmark: null, us_market: null };
+    });
+    render(<WorldBetaBody report={report} />);
+    expect(screen.getByText(/Nifty 50: The Nifty 50 index prices could not be fetched\./)).toBeTruthy();
+  });
+});

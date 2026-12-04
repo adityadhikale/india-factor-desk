@@ -77,8 +77,22 @@ function reliableTilts(report: FactorReport): Tilt[] {
   return out;
 }
 
-function stylePart(tilts: readonly Tilt[]): string {
-  if (tilts.length === 0) return "has no clear tilt toward size, value, profitability or investment";
+const STYLE_WORDS: Record<(typeof STYLE_ORDER)[number], string> = {
+  SMB: "size",
+  HML: "value",
+  RMW: "profitability",
+  CMA: "investment",
+};
+
+/** "size, value, profitability or investment", from the style factors the model actually has. */
+function styleNames(report: FactorReport): string {
+  const have = STYLE_ORDER.filter((name) => factorOf(report, name) !== undefined).map((name) => STYLE_WORDS[name]);
+  const names = have.length ? have : ["size", "value"];
+  return names.length === 1 ? (names[0] as string) : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
+
+function stylePart(tilts: readonly Tilt[], report: FactorReport): string {
+  if (tilts.length === 0) return `has no clear tilt toward ${styleNames(report)}`;
   return `leans toward ${list(tilts.map((t) => t.text))}`;
 }
 
@@ -130,7 +144,7 @@ export function verdict(report: FactorReport): Verdict {
   const mkt = factorOf(report, "Mkt-RF");
   const m = marketPhrase(mkt?.beta ?? null, mkt?.tag ?? null);
   const tilts = reliableTilts(report);
-  const s = stylePart(tilts);
+  const s = stylePart(tilts, report);
 
   if (auditErrors(report)) {
     const parts = [m, s].filter((p): p is string => p !== null);

@@ -214,3 +214,16 @@ def test_live_amfi_scheme_master_and_nav(tmp_path: Path) -> None:
     assert growth
     hist = load_fund_nav(growth[0].scheme_code, data_dir=tmp_path)
     assert len(hist.frame) >= 10
+
+
+def test_converted_fund_levels_start_at_100() -> None:
+    from factordesk.pipeline import _price_section  # pyright: ignore[reportPrivateUsage]
+
+    idx = pd.bdate_range("2024-01-01", periods=5, name="date")
+    nav = pd.DataFrame({"nav": [0.18, 0.19, 0.185, 0.2, 0.21]}, index=idx)
+    subject = subject_from_fund(nav, label="MF:120505", currency="USD")
+    raw = _price_section(subject, idx[-1].date())
+    rebased = _price_section(subject, idx[-1].date(), rebase=True)
+    assert raw.adj_close[0] == pytest.approx(0.18)
+    assert rebased.adj_close[0] == pytest.approx(100.0)
+    assert rebased.adj_close[-1] == pytest.approx(0.21 / 0.18 * 100.0)

@@ -835,8 +835,8 @@ class ReportService:
             and inputs.shrinkage_portfolios is not None
         ):
             inputs = dataclasses.replace(inputs, shrinkage_portfolios=None)
-            if ctx.ref != "USD":
-                ctx.note("The shrunk-betas section is not available in EUR yet.")
+            if ctx.ref != "USD" and factor_set == "us":
+                ctx.note(f"The shrunk-betas section is not available in {ctx.ref} yet.")
         if loader is None:
             return inputs
 

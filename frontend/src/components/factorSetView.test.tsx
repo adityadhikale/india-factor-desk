@@ -145,3 +145,29 @@ describe("What EUR changes", () => {
     expect(dialog.textContent).toContain("The hedge is an estimate from the rate gap, not a fund's own hedge.");
   });
 });
+
+describe("Header on the India sets", () => {
+  const INR = { reference: "INR", fx_source: null, rate_source: "IIMA", notes: [] };
+
+  it("names the India factors and the Nifty 50, with no currency pill in INR", () => {
+    const { container } = render(<Header report={report({ factor_set: "india", currency: INR })} downloadHref="#" />);
+    expect(container.querySelector(".set-pill")?.textContent).toBe("India factors");
+    expect(container.querySelector(".ccy-pill")).toBeNull();
+    expect(screen.getByText("Nifty 50")).toBeTruthy();
+    expect(screen.queryByText("US factors")).toBeNull();
+  });
+
+  it("shows a currency pill when an India report is viewed in US dollars", () => {
+    const { container } = render(<Header report={report({ factor_set: "india" })} downloadHref="#" />);
+    expect(container.querySelector(".ccy-pill")?.textContent).toBe("Figures in USD");
+  });
+
+  it("labels an Indian ETF that Yahoo files as an equity as an ETF, and an AMFI fund as a fund", () => {
+    const etf = report({ factor_set: "india", currency: INR });
+    etf.data = { ...etf.data, security: { name: "Nippon India ETF Nifty BeES", currency: "INR", exchange: "NSI", quote_type: "EQUITY" } } as FactorReport["data"];
+    const { container, rerender } = render(<Header report={etf} downloadHref="#" />);
+    expect(container.querySelector(".badge")?.textContent).toBe("ETF");
+    rerender(<Header report={{ ...etf, ticker: "MF:122639" }} downloadHref="#" />);
+    expect(container.querySelector(".badge")?.textContent).toBe("Fund");
+  });
+});

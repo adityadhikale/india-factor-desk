@@ -80,9 +80,33 @@ function range(lo: number | null | undefined, hi: number | null | undefined, fmt
   return fin(lo) && fin(hi) ? fmt(lo, hi) : null;
 }
 
-function row(key: keyof typeof METRIC, o: Partial<Omit<Row, "label" | "tip">> = {}): Row {
+function row(key: keyof typeof METRIC, o: Partial<Row> = {}): Row {
   const [label, tip] = METRIC[key];
   return { label, tip, value: null, reading: NO_TEST, t: null, interval: null, ...o };
+}
+
+const MODEL_NAMES: Record<string, string> = { ff5: "five-factor", ff6: "FF6", ff3: "FF3", carhart: "Carhart", capm: "CAPM" };
+
+/** The labels of the model rows, worded for the report's model and factor set (India: Indian market, Nifty 50). */
+function modelWords(report: FactorReport) {
+  const k = factorCount(report);
+  const words = countWord(k);
+  const india = report.factor_set === "india" || report.factor_set === "india_nowcast";
+  // No model in the report means the set's base model: FF5 (US, Europe), Carhart (India), FF3 (nowcast).
+  const base = report.factor_set === "india_nowcast" ? "ff3" : report.factor_set === "india" ? "carhart" : "ff5";
+  const model = MODEL_NAMES[report.model ?? base] ?? report.model ?? base;
+  const market = india ? "Indian" : report.factor_set === "europe" ? "Developed Europe" : "US";
+  return {
+    alpha: { tip: `Return a year that the ${words} factor exposures do not explain` },
+    r2: { tip: `Share of daily moves explained by the ${words} factors` },
+    us: {
+      label: `Market beta (${model})`,
+      tip: `Exposure to the ${market} market factor (Mkt-RF) with the other factors held fixed; the World beta panel shows a one-factor market beta, which can differ`,
+    },
+    bench: india
+      ? { label: "Beta to Nifty 50", tip: "One-factor exposure to the Nifty 50 index" }
+      : { label: METRIC.acwi[0], tip: METRIC.acwi[1] },
+  };
 }
 
 /** The performance rows; every value is a dash while the section is absent or not ok. */
@@ -119,25 +143,33 @@ function modelRows(report: FactorReport): { rows: Row[]; reasons: string[] } {
   const rg = reg.status === "ok" ? reg : null;
   const mkt = rg?.factors.find((f) => f.name === "Mkt-RF");
   const wb = report.world_beta;
-  const w = wb?.status === "ok" ? wb.world : null;
+  const words = modelWords(report);
+  const india = report.factor_set === "india" || report.factor_set === "india_nowcast";
+  // India: the benchmark row is the Nifty 50 block; elsewhere ACWI.
+  const indiaBlock = wb?.status === "ok" && india ? (wb.india ?? null) : null;
+  const w = wb?.status === "ok" ? (india ? (indiaBlock?.benchmark ?? null) : wb.world) : null;
+  const benchName = india ? "Nifty 50" : "ACWI";
   const reasons: string[] = [];
   if (!rg) reasons.push(reg.reason ?? `The ${countWord(factorCount(report))}-factor model could not be fitted.`);
   if (!w && !isSubjectReport(report)) {
-    reasons.push(wb ? (wb.reason ?? "The ACWI beta could not be computed.") : "The ACWI beta is not in this report.");
+    const why = india ? (indiaBlock?.reason ?? wb?.reason) : wb?.reason;
+    reasons.push(wb ? (why ?? `The ${benchName} beta could not be computed.`) : `The ${benchName} beta is not in this report.`);
   }
   return {
     reasons,
     rows: [
       row("alpha", {
+        ...words.alpha,
         value: show(rg?.alpha_annual, (n) => pct(n, 2)),
         signed: true,
         reading: rg ? alphaReading(report) : NO_TEST,
         t: show(rg?.alpha_z, tstat),
         interval: range(rg?.alpha_ci_low_annual, rg?.alpha_ci_high_annual, pctRange),
       }),
-      row("r2", { value: show(rg?.r2, (n) => pct(n, 1, false)), reading: rg ? r2Reading(report) : NO_TEST }),
+      row("r2", { ...words.r2, value: show(rg?.r2, (n) => pct(n, 1, false)), reading: rg ? r2Reading(report) : NO_TEST }),
       row("resid", { value: show(rg?.sigma_e_annual, (n) => pct(n, 1, false)), reading: rg ? residualVolReading(report) : NO_TEST }),
       row("us", {
+        ...words.us,
         value: show(mkt?.beta, (n) => signed(n, 2)),
         reading: rg ? betaReading(report, "Mkt-RF") : NO_TEST,
         t: show(mkt?.z, tstat),
@@ -148,8 +180,9 @@ function modelRows(report: FactorReport): { rows: Row[]; reasons: string[] } {
         ? []
         : [
             row("acwi", {
+              ...words.bench,
               value: show(w?.beta, (n) => signed(n, 2)),
-              reading: wb && w ? worldBetaReading(wb, report) : NO_TEST,
+              reading: wb && w && !india ? worldBetaReading(wb, report) : NO_TEST,
               t: w && w.se > 0 ? tstat(w.beta / w.se) : null,
               interval: range(w?.ci_low, w?.ci_high, signedRange),
             }),

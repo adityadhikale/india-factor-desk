@@ -24,6 +24,22 @@ export const FACTOR_SET_LONG_LABELS: Record<FactorSet, string> = {
 };
 
 /** True for the sets built on Indian factors (the published IIMA library, and its nowcast). */
+/** The pill of the report header: which factors the report was fitted on. */
+export const FACTOR_SET_PILLS: Record<FactorSet, string> = {
+  india: "India factors",
+  india_nowcast: "India factors + nowcast",
+  us: "US factors",
+  europe: "Europe factors",
+};
+
+/** The benchmark of the header's analysis bar, with its tooltip. */
+export const FACTOR_SET_BENCHMARKS: Record<FactorSet, { name: string; tip: string }> = {
+  india: { name: "Nifty 50", tip: "Nifty 50 index, with MSCI EM (EEM) as a second benchmark" },
+  india_nowcast: { name: "Nifty 50", tip: "Nifty 50 index, with MSCI EM (EEM) as a second benchmark" },
+  us: { name: "ACWI", tip: "ACWI ETF, a stand-in for the MSCI ACWI index" },
+  europe: { name: "ACWI", tip: "ACWI ETF, a stand-in for the MSCI ACWI index" },
+};
+
 export function isIndiaSet(set: FactorSet | null | undefined): boolean {
   return set === "india" || set === "india_nowcast";
 }

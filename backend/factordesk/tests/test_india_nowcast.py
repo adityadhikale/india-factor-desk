@@ -597,6 +597,10 @@ def test_india_report_has_no_nowcast_block(tmp_path: Path) -> None:
         res = client.get("/api/report/RELIANCE.NS?factor_set=india")
         assert res.status_code == 200, res.text
         assert "nowcast" not in res.json()
+        notes = res.json()["notes"]
+        assert any("IIM Ahmedabad factor release" in n for n in notes)
+        assert not any("Fama-French data vintage" in n for n in notes)
+        assert not any("US-only sections" in n for n in notes)
 
 
 def _fake_kwargs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:

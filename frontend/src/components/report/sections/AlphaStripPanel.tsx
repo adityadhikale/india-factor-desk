@@ -72,6 +72,20 @@ function textOf(row: AlphaStripRow): string {
   return `${row.label}: alpha ${pct(row.alpha_annual, 2)} a year${tail}`;
 }
 
+const MODEL_STEPS: Record<string, string> = {
+  CAPM: "CAPM uses the market factor only",
+  FF3: "FF3 adds size and value",
+  FF5: "FF5 adds profitability and investment",
+  FF6: "FF6 adds momentum",
+  Carhart: "Carhart adds momentum to FF3",
+};
+
+/** What each model of the strip adds, for the models it actually shows. */
+export function modelsText(labels: readonly string[]): string {
+  const steps = labels.map((l) => MODEL_STEPS[l]).filter((x): x is string => x !== undefined);
+  return steps.length ? `${steps.join("; ")}.` : "";
+}
+
 function how(s: AlphaStrip, rows: string): string {
   const reference =
     s.t_reference === "student_t"
@@ -84,7 +98,7 @@ function how(s: AlphaStrip, rows: string): string {
     "Alpha is the intercept times the observations a year. R² is the share of the variance of the excess return that co-moved with the model's factors; adjusted R² charges for the number of factors, so the table shows adjusted R² only.",
     `R² of each model: ${r2}.`,
     "The dot is the alpha of the row and the line is an approximate 95% range, alpha ± 1.96 · |alpha / t|, which assumes a normal reference. All rows share one scale, with a line at zero.",
-    "CAPM uses the market factor only; FF3 adds size and value; FF5 adds profitability and investment; FF6 adds momentum.",
+    modelsText(s.rows.map((r) => r.label)),
     s.model_note,
     droppedText(s.n_dropped),
   ].join(" ");
