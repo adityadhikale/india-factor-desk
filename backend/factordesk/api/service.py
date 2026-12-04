@@ -313,6 +313,8 @@ class ReportService:
             tuple[Vintage, date, ReferenceCurrency, bool, FactorSet], pd.DataFrame
         ] = SingleFlight(4)
         self.vintage: Vintage | None = None
+        self.stamps: dict[FactorSet, str | None] = {}
+        """The last build stamp seen per factor set (``AppDeps.set_stamp``)."""
 
     # ------------------------------------------------------------------ public
 
@@ -502,6 +504,7 @@ class ReportService:
         now = self._now()
         validate_model_for_set(model, factor_set)
         loaded = await self._factors_shown()
+        await self._follow_build(factor_set)
         key: PortfolioKey = (
             plan.digest,
             model,
@@ -733,10 +736,29 @@ class ReportService:
             logger.warning("Momentum factor unavailable; FF5 report without the alpha strip")
             return loaded.frame
 
+    async def _follow_build(self, factor_set: FactorSet) -> None:
+        """Drop what was cached on an older build of ``factor_set`` (the nowcast, rebuilt in the
+        background), so the next report reads the new build the same day."""
+        stamp_of = self.deps.set_stamp
+        if stamp_of is None or factor_set == "us":
+            return
+        stamp = await self.runtime.run(stamp_of, factor_set)
+        if factor_set in self.stamps and self.stamps[factor_set] != stamp:
+            logger.info("New %s build: cached reports of that set are dropped", factor_set)
+            # discard keeps the keys its predicate accepts: the other sets stay
+            self.ff6.discard(lambda key: key[2] != factor_set)
+            self.reports.discard(lambda key: key[6] != factor_set)
+            self.ranges.discard(lambda key: key[3] != factor_set)
+            self.portfolios.discard(lambda key: key[8] != factor_set)
+            self.converted.discard(lambda key: key[4] != factor_set)
+        self.stamps[factor_set] = stamp
+
     async def _non_us_frame(
         self, loaded: LoadedFactors, now: datetime, factor_set: FactorSet
     ) -> pd.DataFrame:
-        """The daily frame of a non-US factor set (Europe or India), once per vintage and day."""
+        """The daily frame of a non-US factor set (Europe or India), once per vintage and day
+        (and per build, for a set that is rebuilt in the background)."""
+        await self._follow_build(factor_set)
         loaders = self.deps.load_set_frame or {}
         loader = loaders.get(factor_set)
         if loader is None:

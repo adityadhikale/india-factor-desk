@@ -83,6 +83,39 @@ function coverage(report: FactorReport): [string, string][] {
   ];
 }
 
+const NOWCAST_STATUS: Record<string, string> = {
+  pass: "passes",
+  low_confidence: "low confidence",
+  insufficient_data: "not scored",
+  not_nowcast: "not nowcast",
+};
+
+/** The Nowcast block: where IIMA ends, how far the nowcast runs, its rows here and each factor's held-out fit. */
+export function nowcastFacts(report: FactorReport): [string, string][] {
+  const n = report.nowcast;
+  if (!n) return [];
+  const facts: [string, string][] = [
+    ["IIMA data ends", dateLong(n.library_last_date)],
+    ["Nowcast as of", n.nowcast_last_date ? dateLong(n.nowcast_last_date) : "no nowcast rows yet"],
+    ["Nowcast rows", `${count(n.rows_in_sample)} of ${count(report.data.n_obs)} rows in this report`],
+  ];
+  for (const c of n.checks) {
+    const words = NOWCAST_STATUS[c.status] ?? c.status;
+    if (c.daily_corr === null) {
+      facts.push([c.factor, words.charAt(0).toUpperCase() + words.slice(1)]);
+      continue;
+    }
+    const monthly = c.monthly_corr === null ? "" : `, ${c.monthly_corr.toFixed(2)} monthly`;
+    facts.push([c.factor, `${c.daily_corr.toFixed(2)} daily${monthly} (${words})`]);
+  }
+  facts.push([
+    "Method",
+    `Held-out correlation with IIMA; a factor passes at ${n.pass_correlation.toFixed(2)}. ` +
+      `Models with momentum end on ${dateLong(n.library_last_date)}.`,
+  ]);
+  return facts;
+}
+
 /** Data and audit: coverage, audit findings, caveats. Findings are reported, never acted on. */
 export function DataAuditPanel({ report }: ReportPanelProps) {
   const d = report.data;
@@ -90,6 +123,7 @@ export function DataAuditPanel({ report }: ReportPanelProps) {
   const notes = [...report.notes];
   const vintage = report.label_text?.["L-VINTAGE"];
   if (vintage && !notes.includes(vintage)) notes.push(vintage);
+  const nowcast = nowcastFacts(report);
   return (
     <Panel
       id="data"
@@ -109,6 +143,19 @@ export function DataAuditPanel({ report }: ReportPanelProps) {
               </div>
             ))}
           </dl>
+          {nowcast.length ? (
+            <>
+              <h3>Nowcast</h3>
+              <dl className="facts nowcast">
+                {nowcast.map(([term, value]) => (
+                  <div key={term}>
+                    <dt>{term}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          ) : null}
         </div>
         <div>
           <h3>Audit findings</h3>

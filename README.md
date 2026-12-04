@@ -57,7 +57,7 @@ fitted on:
 | Factor | Nowcast input | Fit with IIMA (daily correlation, held-out year) |
 | --- | --- | --- |
 | Mkt-RF | Nifty 500 | about 0.97 |
-| SMB | size sort of the NSE Nifty Total Market constituents | about 0.89 (0.93 monthly), low confidence |
+| SMB | 2x3 size/momentum sort of the NSE Nifty Total Market constituents (small minus big, averaged over the momentum terciles) | about 0.89 (0.93 monthly), low confidence |
 | HML | index and ETF return spreads (a proxy) | about 0.66, low confidence |
 | RF | India 3-month interbank rate (FRED) | about 0.99 |
 | Momentum | not nowcast | |

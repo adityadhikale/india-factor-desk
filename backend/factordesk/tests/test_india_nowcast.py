@@ -597,3 +597,120 @@ def test_india_report_has_no_nowcast_block(tmp_path: Path) -> None:
         res = client.get("/api/report/RELIANCE.NS?factor_set=india")
         assert res.status_code == 200, res.text
         assert "nowcast" not in res.json()
+
+
+def _fake_kwargs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    library, batch, csv, shares = _fake_world()
+    monthly = _compound_monthly(library)
+
+    def fake_load_india(frequency: str, **_: Any) -> pd.DataFrame:
+        frame = library.copy() if frequency == "daily" else monthly.copy()
+        frame.attrs = dict(library.attrs)
+        return frame
+
+    monkeypatch.setattr(nc, "load_india", fake_load_india)
+    return {
+        "provider": batch,
+        "data_dir": tmp_path,
+        "fetch": lambda _url: (csv, None),  # pyright: ignore[reportUnknownLambdaType]
+        "shares_fetcher": shares.get,
+        "rate_fetch": _rate_csv,
+    }
+
+
+def test_background_load_serves_the_stale_build_and_rebuilds_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    batch = kwargs["provider"]
+    nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    first_stamp = nc.nowcast_stamp(tmp_path)
+    assert first_stamp is not None and batch.calls == 1
+
+    later = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)  # a newer NSE session: the cache is due
+    served = nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    # The stale build comes back at once; the rebuild runs in its own thread.
+    assert served.attrs["nowcast"]["nowcast_last_date"] is not None
+    thread = nc._BUILDS.get(tmp_path / "factors" / "india_nowcast")  # pyright: ignore[reportPrivateUsage]
+    if thread is not None:
+        # A second call while it runs starts nothing new.
+        nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+        thread.join(timeout=60)
+    assert not nc.nowcast_building(tmp_path)
+    assert batch.calls == 2
+    assert nc.nowcast_stamp(tmp_path) != first_stamp
+
+    # Same session again: the new build is current, nothing is started.
+    nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    assert batch.calls == 2
+
+
+def test_background_build_failure_keeps_serving_the_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    stamp = nc.nowcast_stamp(tmp_path)
+
+    def broken(_url: str) -> tuple[bytes, str | None]:
+        raise OSError("offline")
+
+    later = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+    kwargs["provider"] = _FakeBatch({})  # no prices at all: the rebuild fails
+    kwargs["fetch"] = broken
+    served = nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    assert served.attrs["nowcast"] is not None
+    thread = nc._BUILDS.get(tmp_path / "factors" / "india_nowcast")  # pyright: ignore[reportPrivateUsage]
+    if thread is not None:
+        thread.join(timeout=60)
+    assert nc.nowcast_stamp(tmp_path) == stamp
+    # The failed attempt counts: no second start within the retry window.
+    nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    assert not nc.nowcast_building(tmp_path)
+
+
+def test_warm_nowcast_skips_a_current_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    assert nc.warm_nowcast(provider=kwargs["provider"], data_dir=tmp_path, now=NOW) is None
+
+
+def test_service_drops_reports_of_an_older_nowcast_build(tmp_path: Path) -> None:
+    world = make_world(tmp_path)
+    base = india_of(world.factors.frame)
+    builds = {"frame": _nowcast_frame(base.iloc[:-20], n_tail=40), "stamp": "a"}
+    reliance = _india_price_history(base, "RELIANCE.NS")
+    provider = _MultiTickerProvider(
+        histories={"RELIANCE.NS": reliance},
+        securities={"RELIANCE.NS": Security(name="Reliance", currency="INR", exchange="NSI")},
+    )
+    deps = dataclasses.replace(
+        world.service.deps,
+        price_provider=provider,
+        load_set_frame={"india_nowcast": lambda _now: builds["frame"]},  # pyright: ignore[reportUnknownLambdaType]
+        set_stamp=lambda _set: str(builds["stamp"]),  # pyright: ignore[reportUnknownLambdaType]
+    )
+    with serve(create_app(deps)) as client:
+        url = "/api/report/RELIANCE.NS?factor_set=india_nowcast"
+        first = FactorReport.model_validate_json(client.get(url).text)
+        assert first.nowcast is not None
+
+        builds["frame"] = _nowcast_frame(base, n_tail=30)  # the background build finished
+        builds["stamp"] = "b"
+        second = FactorReport.model_validate_json(client.get(url).text)
+        assert second.nowcast is not None
+        assert second.nowcast.library_last_date != first.nowcast.library_last_date
+
+
+def test_nowcast_html_export_shows_the_nowcast_block(
+    nowcast_client: tuple[ApiClient, pd.DataFrame],
+) -> None:
+    client, _ = nowcast_client
+    res = client.get("/api/report/RELIANCE.NS/html?factor_set=india_nowcast")
+    assert res.status_code == 200, res.text
+    assert "<h3>Nowcast</h3>" in res.text
+    assert "Nowcast as of" in res.text
+    assert "0.98 daily, 0.98 monthly (passes)" in res.text
+    assert "Not nowcast" in res.text

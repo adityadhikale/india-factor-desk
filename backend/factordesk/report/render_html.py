@@ -1358,6 +1358,45 @@ def _dates_text(dates: Sequence[date], limit: int = 6) -> str:
     return f" ({shown}" + (f" and {more} more)" if more > 0 else ")")
 
 
+NOWCAST_STATUS_TEXT = {
+    "pass": "passes",
+    "low_confidence": "low confidence",
+    "insufficient_data": "not scored",
+    "not_nowcast": "not nowcast",
+}
+
+
+def nowcast_facts(report: FactorReport) -> list[tuple[str, str]]:
+    """The Nowcast block of Data and audit: where IIMA ends, how far the nowcast runs, how many
+    rows of this report are nowcast, and each factor's held-out fit. Empty off the nowcast set."""
+    n = report.nowcast
+    if n is None:
+        return []
+    facts = [
+        ("IIMA data ends", _d_long(n.library_last_date)),
+        (
+            "Nowcast as of",
+            _d_long(n.nowcast_last_date) if n.nowcast_last_date else "no nowcast rows yet",
+        ),
+        ("Nowcast rows", f"{n.rows_in_sample} of {report.data.n_obs} rows in this report"),
+    ]
+    for c in n.checks:
+        words = NOWCAST_STATUS_TEXT.get(c.status, c.status)
+        if c.daily_corr is None:
+            facts.append((c.factor, words.capitalize()))
+            continue
+        monthly = "" if c.monthly_corr is None else f", {c.monthly_corr:.2f} monthly"
+        facts.append((c.factor, f"{c.daily_corr:.2f} daily{monthly} ({words})"))
+    facts.append(
+        (
+            "Method",
+            f"Held-out correlation with IIMA; a factor passes at {n.pass_correlation:.2f}. "
+            f"Models with momentum end on {_d_long(n.library_last_date)}.",
+        )
+    )
+    return facts
+
+
 def _data_panel(report: FactorReport) -> str:
     d = report.data
     q = "What went into these numbers, and what was left out?"
@@ -1390,6 +1429,10 @@ def _data_panel(report: FactorReport) -> str:
         ("Factors", d.factors_source_url),
     ]
     dl = "".join(f"<div><dt>{esc(a)}</dt><dd>{esc(b)}</dd></div>" for a, b in facts)
+    nowcast = nowcast_facts(report)
+    if nowcast:
+        rows = "".join(f"<div><dt>{esc(a)}</dt><dd>{esc(b)}</dd></div>" for a, b in nowcast)
+        dl += f'</dl><h3>Nowcast</h3><dl class="facts nowcast">{rows}'
     finds = "".join(
         f'<li class="sev-{esc(f.severity)}">{GLYPHS.get(f.severity, "")}'
         f'<span class="sev">{esc(f.severity.capitalize())}</span>'

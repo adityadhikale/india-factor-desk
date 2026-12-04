@@ -1,5 +1,5 @@
 import type { AlphaStrip, AlphaStripRow } from "../../../api/types";
-import { count, MINUS, num, pct, tstat } from "../../../format";
+import { count, dateLong, MINUS, num, pct, tstat } from "../../../format";
 import { observations } from "../../../report/subject";
 import { position } from "../../charts/BarCell";
 import { niceDomain } from "../exposureModel";
@@ -11,7 +11,11 @@ import "./AlphaStripPanel.css";
 export const TITLE = "Alpha across models";
 export const QUESTION = "How does alpha change when the model has more factors?";
 /** One line above the table; the server's longer intro moves into "How this is computed". */
-export const INTRO = "Alpha of four models fitted on the same rows. Listed by number of factors, not ranked.";
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six"];
+export function introFor(models: number): string {
+  return `Alpha of ${NUMBER_WORDS[models] ?? count(models)} models fitted on the same rows. Listed by number of factors, not ranked.`;
+}
+export const INTRO = introFor(4);
 /** Two-sided 95% normal quantile, for the approximate range drawn from the t-statistic. */
 const Z95 = 1.96;
 
@@ -19,6 +23,19 @@ const Z95 = 1.96;
 export function droppedText(n: number): string {
   if (n === 0) return "No rows of the sample were left out.";
   return `${count(n)} ${n === 1 ? "row" : "rows"} of the sample left out: a factor of one of the models has no value there, so every model uses the same rows.`;
+}
+
+/**
+ * On the nowcast set the strip stops where IIMA ends (its richest model needs momentum, which is
+ * not nowcast) while the headline model runs on: say so, with both dates. Null on any other set.
+ */
+export function nowcastEndText(report: ReportPanelProps["report"]): string | null {
+  const n = report.nowcast;
+  if (!n || !n.nowcast_last_date || n.rows_in_sample === 0) return null;
+  return (
+    `The strip ends on ${dateLong(n.library_last_date)} because momentum is not nowcast; ` +
+    `the headline model runs to ${dateLong(report.data.actual_end)}.`
+  );
 }
 
 function finite(x: number | null | undefined): x is number {
@@ -144,8 +161,17 @@ export function AlphaStripPanel({ report }: ReportPanelProps) {
   }
   const rows = observations(report, s.n_obs);
   const domain = domainOf(s.rows);
+  const ends = nowcastEndText(report);
+  const intro = introFor(s.rows.length);
   return (
-    <Panel id="alpha-strip" title={TITLE} question={QUESTION} reading={INTRO} footnote={s.caption} how={how(s, rows)}>
+    <Panel
+      id="alpha-strip"
+      title={TITLE}
+      question={QUESTION}
+      reading={ends ? `${intro} ${ends}` : intro}
+      footnote={s.caption}
+      how={how(s, rows)}
+    >
       <div className="as-wrap">
         <table className="as-table">
           <caption className="vh">
