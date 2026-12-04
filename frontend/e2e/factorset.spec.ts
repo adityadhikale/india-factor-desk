@@ -57,7 +57,7 @@ async function europeBackend(page: Page): Promise<string[]> {
 
 test("the factor set: the switch, fs=europe, the request, the header pill and the Europe note", async ({ page }) => {
   const asked = await europeBackend(page);
-  await page.goto("/?t=SYN&range=3Y");
+  await page.goto("/?t=SYN&range=3Y&fs=us");
   await expect(page.locator(".abar")).toBeVisible({ timeout: FIRST_REPORT_MS });
   await expect(page.locator(".set-pill")).toHaveText("US factors");
   const set = page.getByRole("radiogroup", { name: "Factor set" });
@@ -69,16 +69,16 @@ test("the factor set: the switch, fs=europe, the request, the header pill and th
   expect(asked.some((u) => u.includes("/api/report/SYN?") && u.includes("factor_set=europe"))).toBe(true);
   await expect(page.locator("#summary .cur-notes")).toContainText("Developed Europe");
 
-  // A shared link keeps the set; the US choice takes the parameter out again.
+  // A shared link keeps the set; the US choice is written as fs=us (India is the default).
   await page.goto("/?t=SYN&range=3Y&fs=europe");
   await expect(set.getByRole("radio", { name: "Europe" })).toBeChecked();
   await set.getByRole("radio", { name: "US" }).check();
-  await expect(page).not.toHaveURL(/fs=/);
+  await expect(page).toHaveURL(/[?&]fs=us\b/);
 });
 
 test("What EUR changes: opens from the link, traps focus, closes with Escape and returns focus", async ({ page }) => {
   await europeBackend(page);
-  await page.goto("/?t=SYN&range=3Y&ccy=EUR");
+  await page.goto("/?t=SYN&range=3Y&ccy=EUR&fs=us");
   const link = page.getByRole("button", { name: "What EUR changes" });
   await expect(link).toBeVisible({ timeout: FIRST_REPORT_MS });
   await link.click();
