@@ -199,3 +199,23 @@ def cash_returns(rate: pd.Series, dates: pd.DatetimeIndex) -> pd.Series:
     """Cash return over each interval of ``dates``, indexed by ``dates[1:]``."""
     level = cash_levels(rate, dates)
     return (level / level.shift(1) - 1.0).iloc[1:].rename("cash")
+
+
+def compounded_returns(daily: pd.Series, dates: pd.DatetimeIndex) -> pd.Series:
+    """A daily holding-period return series (French or IIMA ``RF``) compounded over each
+    interval ``(dates[i-1], dates[i]]``, indexed by ``dates[1:]``.
+
+    Every published day inside an interval counts once, so a calendar with gaps (a holiday on
+    one exchange only) neither drops nor repeats a day's interest. NaN when the interval ends
+    past the last or before the first published day: cash ends where the series ends.
+    """
+    clean = daily.dropna()
+    if clean.empty:
+        return pd.Series(np.nan, index=dates[1:], name="rf")
+    level = (1.0 + clean).cumprod()
+    pos = np.asarray(level.index.searchsorted(dates, side="right")) - 1
+    values = np.where(pos >= 0, level.to_numpy()[np.maximum(pos, 0)], 1.0)
+    ratio = values[1:] / values[:-1] - 1.0
+    outside = (dates[1:] > level.index[-1]) | (dates[1:] < level.index[0])
+    ratio[np.asarray(outside)] = np.nan
+    return pd.Series(ratio, index=dates[1:], name="rf")

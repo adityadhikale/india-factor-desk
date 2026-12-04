@@ -4,7 +4,7 @@ import type { Currency } from "../../state/currency";
 import { dateShort } from "../../format";
 import { checks, classTotals, earliestCommonStart, lineCount, runnable } from "../../portfolio/composer";
 import type { CheckTone } from "../../portfolio/composer";
-import { instruments, remainder, totalWeight } from "../../portfolio/tree";
+import { cashCurrencyFor, instruments, remainder, totalWeight } from "../../portfolio/tree";
 import type { PortfolioTree } from "../../portfolio/tree";
 import { Icon } from "../shell/icons";
 import type { IconName } from "../shell/icons";
@@ -183,7 +183,7 @@ export function LivePanel({ tree, library, currency, now, running, onCost, onNor
             Normalise to 100%
           </button>
           <button type="button" className="btn-outline" onClick={onRemainderToCash} disabled={rest <= 0}>
-            Put remainder in USD cash
+            Put remainder in {cashCurrencyFor(currency)} cash
           </button>
           <button
             type="button"

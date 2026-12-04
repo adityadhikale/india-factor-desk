@@ -17,11 +17,14 @@ import pandas as pd
 from factordesk.analytics.backtest import CASH_ID
 from factordesk.analytics.portfolio_attribution import COST_ID, GroupPath, attribute, roll_up
 from factordesk.report.sections.holdings import HoldingKind, HoldingRow, HoldingsSection
-from factordesk.section_hooks.context import USD_CASH_LEAF, SectionContext
+from factordesk.section_hooks.context import INR_CASH_LEAF, USD_CASH_LEAF, SectionContext
 
 CASH_LABEL = "USD cash"
 EUR_CASH_LABEL = "EUR cash"
 USD_CASH_CONVERTED_LABEL = "USD cash (converted to EUR)"
+"""The USD cash row in the EUR view; other views name their own currency."""
+FOREIGN_CASH_LEAVES = ((USD_CASH_LEAF, "USD"), (INR_CASH_LEAF, "INR"))
+"""Cash leaves held apart from the reference cash, with the currency of each."""
 COST_LABEL = "Trading cost"
 
 
@@ -65,10 +68,11 @@ def build_holdings(ctx: SectionContext) -> HoldingsSection | None:
     # portfolio only (the backtest has one cash leaf).
     paths: dict[str, GroupPath] = {n.id: n.path for n in nodes if n.kind == "holding"}
     paths[CASH_ID] = ()
-    usd_cash = USD_CASH_LEAF in bt.target_weights  # the EUR view holds USD cash apart
-    if usd_cash:
-        paths[USD_CASH_LEAF] = ()
-    eur_cash = info.unallocated_currency == "EUR"
+    # Outside its own currency's view, USD or INR cash is held apart (converted)
+    foreign = [(leaf, cur) for leaf, cur in FOREIGN_CASH_LEAVES if leaf in bt.target_weights]
+    for leaf, _ in foreign:
+        paths[leaf] = ()
+    ref = info.unallocated_currency or "USD"
     last = bt.drifted_weights.loc[: pd.Timestamp(end)].iloc[-1]
 
     def totals(values: Mapping[str, float]) -> Mapping[GroupPath, float]:
@@ -114,25 +118,25 @@ def build_holdings(ctx: SectionContext) -> HoldingsSection | None:
                     risk_share=leaf_share(node.id),
                 )
             )
-    if usd_cash:
+    for leaf, cur in foreign:
         rows.append(
             _row(
-                USD_CASH_LEAF,
+                leaf,
                 "cash",
-                USD_CASH_CONVERTED_LABEL,
+                f"{cur} cash (converted to {ref})",
                 depth=0,
                 parent_id=None,
-                target_weight=bt.target_weights[USD_CASH_LEAF],
-                end_weight=float(last[USD_CASH_LEAF]),
-                contribution=att.contribution[USD_CASH_LEAF],
-                risk_share=leaf_share(USD_CASH_LEAF),
+                target_weight=bt.target_weights[leaf],
+                end_weight=float(last[leaf]),
+                contribution=att.contribution[leaf],
+                risk_share=leaf_share(leaf),
             )
         )
     rows.append(
         _row(
             CASH_ID,
             "cash",
-            EUR_CASH_LABEL if eur_cash else CASH_LABEL,
+            f"{ref} cash",
             depth=0,
             parent_id=None,
             target_weight=bt.target_weights[CASH_ID],

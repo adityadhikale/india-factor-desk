@@ -79,7 +79,7 @@ export function Composer({ tree, library, currency, running, error, onChange, on
           running={running}
           onCost={(bps) => onChange(withCost(tree, bps))}
           onNormalise={() => onChange(normalise(tree))}
-          onRemainderToCash={() => onChange(remainderToCash(tree, library))}
+          onRemainderToCash={() => onChange(remainderToCash(tree, library, currency))}
           onRun={onRun}
         />
       </div>

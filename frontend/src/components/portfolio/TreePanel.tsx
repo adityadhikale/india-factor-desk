@@ -58,7 +58,9 @@ export function currencyTags(currency: Currency, line: LibraryLine | undefined, 
   const flags = hedgeFlags(line);
   return (
     <>
-      {inst?.kind === "cash" ? <span className="tag plain">USD cash, not hedged</span> : null}
+      {inst?.kind === "cash" ? (
+        <span className="tag plain">{line?.currency === "INR" ? "INR" : "USD"} cash, not hedged</span>
+      ) : null}
       {line?.id === EUR_CASH_ID ? <span className="tag hedge">earns the EUR overnight rate</span> : null}
       {flags.hedgeEur ? <span className="tag hedge">hedged to EUR</span> : null}
       {flags.multiCurrency ? <span className="tag plain">not hedged: several currencies</span> : null}
@@ -115,7 +117,7 @@ function TickerPop({
       <button type="button" className="btn-outline" onClick={onCancel}>
         Cancel
       </button>
-      <p className="hint">Any ticker listed in US dollars. The run checks the listing and the start date.</p>
+      <p className="hint">Any Yahoo ticker in a currency the app converts (for example RELIANCE.NS or SPY). The run checks the listing and the start date.</p>
     </div>
   );
 }

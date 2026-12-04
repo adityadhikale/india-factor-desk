@@ -280,6 +280,112 @@ def test_india_usd_view_converts_and_caches_separately(
     assert r_us.factor_set is None and r_us.model is None
 
 
+def _india_sources(fake_in: FakeIndia) -> Any:
+    return dataclasses.replace(
+        FAKE,
+        fx_prices=_fx_prices,
+        fx_returns=_fx_returns,
+        usd_rate=lambda: rates.RateResult(
+            pd.Series(0.0001, index=fake_in.frame.index, name="RF"), None, "French"
+        ),
+        inr_rate=lambda: rates.RateResult(fake_in.frame["RF"], None, "IIMA"),
+    )
+
+
+def _india_tree(reference_currency: str) -> dict[str, Any]:
+    """RELIANCE 70%, INR Cash 20% (the IIMA T-bill rate), USD Cash 5%, 5% left unallocated."""
+
+    def line(i: int, library_id: str, item: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": f"s{i}",
+            "kind": "group",
+            "label": f"Line {i}",
+            "library_id": library_id,
+            "children": [item],
+        }
+
+    reliance = {
+        "id": "h0",
+        "kind": "holding",
+        "ticker": "RELIANCE.NS",
+        "label": "Reliance",
+        "weight": 0.7,
+    }
+    inr_cash = {"id": "h1", "kind": "cash", "ticker": None, "label": "INR Cash", "weight": 0.2}
+    usd_cash = {"id": "h2", "kind": "cash", "ticker": None, "label": "USD Cash", "weight": 0.05}
+    return {
+        "version": 1,
+        "name": "India mix",
+        "cost_bps": 0.0,
+        "reference_currency": reference_currency,
+        "factor_set": "india",
+        "root": {
+            "id": "root",
+            "kind": "group",
+            "label": "Portfolio",
+            "children": [
+                {
+                    "id": "ac0",
+                    "kind": "group",
+                    "label": "Mixed",
+                    "children": [
+                        line(0, "eq_india_large", reliance),
+                        line(1, "cash_inr", inr_cash),
+                        line(2, "cash_usd", usd_cash),
+                    ],
+                },
+            ],
+        },
+    }
+
+
+def test_an_inr_portfolio_is_in_rupees_and_inr_cash_earns_the_iima_rate(
+    in_world: tuple[World, FakeIndia, _MultiTickerProvider],
+) -> None:
+    # Review WP3: the portfolio was always built and labelled in USD, and INR cash was an ETF
+    # (LIQUIDBEES) that earned well below the T-bill rate.
+    world, fake_in, _ = in_world
+    with_sources(cast(Any, world), _india_sources(fake_in))
+    with serve(world.app) as client:
+        response = cast(Any, client).post("/api/report/portfolio", json=_india_tree("INR"))
+    assert response.status_code == 200, response.text
+    report = FactorReport.model_validate_json(response.text)
+    assert report.model == "carhart"  # the India default, with no model asked for
+    assert report.currency is not None and report.currency.reference == "INR"
+    assert report.subject is not None and report.subject.currency == "INR"
+    backtest = report.portfolio_backtest
+    assert backtest is not None and backtest.unallocated_currency == "INR"
+    holdings = report.holdings
+    assert holdings is not None
+    cash_rows = {r.label: r.target_weight for r in holdings.rows if r.kind == "cash"}
+    # INR cash joins the rupee cash leaf with the unallocated 5%; USD cash is held apart
+    assert cash_rows == pytest.approx({"USD cash (converted to INR)": 0.05, "INR cash": 0.25})
+
+
+def test_inr_cash_outside_the_inr_view_is_converted(
+    in_world: tuple[World, FakeIndia, _MultiTickerProvider],
+) -> None:
+    world, fake_in, _ = in_world
+    with_sources(cast(Any, world), _india_sources(fake_in))
+    with serve(world.app) as client:
+        response = cast(Any, client).post("/api/report/portfolio", json=_india_tree("USD"))
+    assert response.status_code == 200, response.text
+    report = FactorReport.model_validate_json(response.text)
+    holdings = report.holdings
+    assert holdings is not None
+    cash_rows = {r.label: r.target_weight for r in holdings.rows if r.kind == "cash"}
+    assert cash_rows == pytest.approx({"INR cash (converted to USD)": 0.2, "USD cash": 0.1})
+
+
+def test_inr_cash_compounds_the_iima_rate_over_a_gap() -> None:
+    days = pd.bdate_range("2026-01-05", periods=5, name="date")
+    daily = pd.Series(0.0002, index=days)
+    calendar = days[[0, 2, 3, 4]]  # the second day is a holiday on the exchange
+    out = rates.compounded_returns(daily, calendar)
+    assert out.iloc[0] == pytest.approx(1.0002**2 - 1.0)  # both days' interest, once each
+    assert out.iloc[1:].tolist() == pytest.approx([0.0002, 0.0002])
+
+
 def test_india_stream_endpoint(client: ApiClient) -> None:
     res = client.get("/api/report/RELIANCE.NS/stream?factor_set=india")
     assert res.status_code == 200

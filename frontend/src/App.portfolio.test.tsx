@@ -120,7 +120,8 @@ describe("the portfolio mode", () => {
     const live = within(screen.getByRole("complementary", { name: "Live portfolio check" }));
     expect(live.getByText("79.5% unallocated")).toBeTruthy();
 
-    fireEvent.click(live.getByRole("button", { name: "Put remainder in USD cash" }));
+    // The default India view puts the remainder in INR cash (the IIMA T-bill rate)
+    fireEvent.click(live.getByRole("button", { name: "Put remainder in INR cash" }));
     expect(live.getByText("100% allocated")).toBeTruthy();
     fireEvent.change(input, { target: { value: "abc" } });
     expect(input.getAttribute("aria-invalid")).toBe("true");

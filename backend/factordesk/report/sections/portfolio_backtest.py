@@ -81,14 +81,14 @@ class PortfolioBacktestSection(SectionModel):
     unallocated_weight: float = Field(
         ge=0.0,
         le=1.0,
-        description="Weight left over by the targets; held in USD cash, or as euro cash when "
-        "unallocated_currency says so.",
+        description="Weight left over by the targets; held in USD cash, or in the cash of the "
+        "currency unallocated_currency names.",
     )
-    unallocated_currency: Literal["EUR"] | None = Field(
+    unallocated_currency: Literal["EUR", "INR"] | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="EUR when the unallocated weight is held as euro cash (the EUR view); absent "
-        "(not null) in the USD view, where it is held in USD cash.",
+        description="EUR or INR when the unallocated weight is held as that currency's cash (the "
+        "EUR or INR view); absent (not null) in the USD view, where it is held in USD cash.",
     )
     survivorship_note: str = Field(description="Fixed warning carried by every backtest.")
     weights: list[TargetWeightRow] = Field(description="Target weights, in tree order.")

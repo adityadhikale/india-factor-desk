@@ -35,10 +35,10 @@
       "id": "cash_inr",
       "asset_class": "Cash",
       "sub_asset_class": "INR Cash",
-      "proxy": "LIQUIDBEES.NS",
-      "proxy_kind": "etf",
-      "note": "Nippon India ETF Liquid BeES (INR overnight/liquid cash proxy)",
-      "first_date": "2003-07-08",
+      "proxy": "RF",
+      "proxy_kind": "risk_free",
+      "note": "IIMA risk-free rate (91-day Treasury bill)",
+      "first_date": "1993-10-01",
       "currency": "INR"
     },
     {

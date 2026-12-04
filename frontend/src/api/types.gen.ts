@@ -2503,14 +2503,14 @@ export interface components {
             average_turnover: number;
             /**
              * Unallocated Weight
-             * @description Weight left over by the targets; held in USD cash, or as euro cash when unallocated_currency says so.
+             * @description Weight left over by the targets; held in USD cash, or in the cash of the currency unallocated_currency names.
              */
             unallocated_weight: number;
             /**
              * Unallocated Currency
-             * @description EUR when the unallocated weight is held as euro cash (the EUR view); absent (not null) in the USD view, where it is held in USD cash.
+             * @description EUR or INR when the unallocated weight is held as that currency's cash (the EUR or INR view); absent (not null) in the USD view, where it is held in USD cash.
              */
-            unallocated_currency?: "EUR" | null;
+            unallocated_currency?: ("EUR" | "INR") | null;
             /**
              * Survivorship Note
              * @description Fixed warning carried by every backtest.
