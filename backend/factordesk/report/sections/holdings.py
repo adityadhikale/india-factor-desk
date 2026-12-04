@@ -45,7 +45,10 @@ class HoldingRow(FrozenModel):
     )
     kind: HoldingKind
     label: str = Field(description="Display name of the holding, group, cash or cost line.")
-    ticker: str | None = Field(description="Yahoo ticker of a holding; None for every other row.")
+    ticker: str | None = Field(
+        description="Yahoo ticker of a holding, or MF:<scheme code> for an AMFI fund; None for "
+        "every other row."
+    )
     depth: int = Field(
         ge=0, le=2, description="0 asset class, cash or cost; 1 sub-asset class; 2 holding."
     )

@@ -33,6 +33,7 @@ from factordesk.api.errors import ApiException, one_line, to_api_exception
 from factordesk.api.portfolio_models import (
     CHF_CASH_LIBRARY_ID,
     EUR_CASH_LIBRARY_ID,
+    FUND_TICKER_PREFIX,
     INR_CASH_LIBRARY_ID,
     PortfolioTree,
     load_library,
@@ -146,14 +147,7 @@ def plan_of(tree: PortfolioTree) -> PortfolioPlan:
                         PlanRow(None, item.label, None, item.weight, groups, sub.library_id)
                     )
                     continue
-                try:
-                    ticker = validate_ticker(item.ticker)
-                except PriceDataError as exc:
-                    raise _invalid(
-                        f"{item.ticker!r} is not a valid ticker.",
-                        "Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B); a "
-                        "ticker cannot start with a dot.",
-                    ) from exc
+                ticker = _holding_ticker(item.ticker)
                 if ticker not in tickers:
                     tickers.append(ticker)
                 rows.append(
@@ -304,6 +298,34 @@ def fetch_histories(provider: PriceProvider, tickers: Sequence[str]) -> dict[str
     if failures:
         raise _failure_refusal(failures)
     return histories
+
+
+def _holding_ticker(raw: str) -> str:
+    """The upper-cased ticker of a holding, or ``MF:<scheme code>`` for an AMFI fund; a bad one
+    is a 422 naming it."""
+    if raw.strip().upper().startswith(FUND_TICKER_PREFIX):
+        from factordesk.data.amfi import AmfiDataError, validate_scheme_code
+
+        try:
+            return FUND_TICKER_PREFIX + validate_scheme_code(raw)
+        except AmfiDataError as exc:
+            raise _invalid(
+                f"{raw!r} is not a valid AMFI fund identifier.",
+                "Use MF:<scheme_code> with 4-10 digits (for example MF:120505).",
+            ) from exc
+    try:
+        return validate_ticker(raw)
+    except PriceDataError as exc:
+        raise _invalid(
+            f"{raw!r} is not a valid ticker.",
+            "Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B); a "
+            "ticker cannot start with a dot.",
+        ) from exc
+
+
+def is_fund_ticker(ticker: str) -> bool:
+    """True for an AMFI mutual fund holding (``MF:<scheme code>``): its NAV comes from AMFI."""
+    return ticker.startswith(FUND_TICKER_PREFIX)
 
 
 # ----------------------------------------------------------------------------------- backtest

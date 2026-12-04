@@ -563,11 +563,15 @@ class ReportService:
             # FXF, the proxy of the CHF Cash line, is fetched only when SARON is not used
             saron = bool(pr.chf_cash_keys(plan)) and await self.runtime.run(ctx.chf_ready)
             tickers = pr.tickers_for(plan, ccy, saron)
-            securities = {t: await self._security(t, now.date()) for t in tickers}
+            funds = [t for t in tickers if pr.is_fund_ticker(t)]
+            listed = [t for t in tickers if not pr.is_fund_ticker(t)]
+            securities: dict[str, Security | None] = {
+                t: await self._security(t, now.date()) for t in listed
+            }
             # Prices before the missing-currency check: a ticker with no prices is named as such.
-            histories = await self.runtime.run(
-                pr.fetch_histories, self.deps.price_provider, tickers
-            )
+            histories = await self.runtime.run(pr.fetch_histories, self.deps.price_provider, listed)
+            for t in funds:  # AMFI NAVs, in INR
+                histories[t], securities[t], _ = await self._fund_history(t[3:], now)
             listings = {t: listing_currency(t, securities[t]) for t in tickers}
             if ccy != "USD":
                 progress.step("fx")

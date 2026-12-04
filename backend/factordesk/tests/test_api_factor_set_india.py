@@ -362,6 +362,68 @@ def test_an_inr_portfolio_is_in_rupees_and_inr_cash_earns_the_iima_rate(
     assert cash_rows == pytest.approx({"USD cash (converted to INR)": 0.05, "INR cash": 0.25})
 
 
+def test_a_portfolio_can_hold_an_amfi_fund(
+    in_world: tuple[World, FakeIndia, _MultiTickerProvider], tmp_path: Path
+) -> None:
+    # WP8: an MF:<scheme code> holding takes its NAV from AMFI, not Yahoo.
+    from factordesk.data.amfi import (
+        MFAPI_NAV_URL_TEMPLATE,
+        NAV_ALL_URL,
+        AmfiFundHistory,
+        load_fund_nav,
+    )
+    from factordesk.tests.fixtures.amfi_excerpt import NAV_ALL_EXCERPT, make_mfapi_json
+
+    world, fake_in, _ = in_world
+    with_sources(cast(Any, world), _india_sources(fake_in))
+    dates = pd.DatetimeIndex(fake_in.frame.index)
+    rng = np.random.default_rng(7)
+    navs = (100.0 * np.cumprod(1.0 + rng.normal(0.0004, 0.009, len(dates)))).tolist()
+    payloads = {
+        NAV_ALL_URL: NAV_ALL_EXCERPT.encode("utf-8"),
+        MFAPI_NAV_URL_TEMPLATE.format(scheme_code="120505"): make_mfapi_json(dates, navs),
+    }
+    asked: list[str] = []
+
+    def load_fund(code: str, now: datetime) -> AmfiFundHistory:
+        asked.append(code)
+        return load_fund_nav(code, data_dir=tmp_path, now=now, fetch=lambda u: payloads[u])
+
+    object.__setattr__(world.app.state.report_service.deps, "load_fund", load_fund)
+    tree = _india_tree("INR")
+    group = tree["root"]["children"][0]["children"][0]
+    group["children"][0] = {
+        "id": "h0",
+        "kind": "holding",
+        "ticker": "MF:120505",
+        "label": "Axis Midcap",
+        "weight": 0.7,
+    }
+    with serve(world.app) as client:
+        response = cast(Any, client).post("/api/report/portfolio", json=tree)
+        bad = cast(Any, client).post(
+            "/api/report/portfolio",
+            json=_with_ticker(tree, "MF:12"),
+        )
+    assert response.status_code == 200, response.text
+    assert asked and set(asked) == {"120505"}
+    report = FactorReport.model_validate_json(response.text)
+    assert report.currency is not None and report.currency.reference == "INR"
+    holdings = report.holdings
+    assert holdings is not None
+    assert any(r.ticker == "MF:120505" for r in holdings.rows)
+    assert bad.status_code == 422
+
+
+def _with_ticker(tree: dict[str, Any], ticker: str) -> dict[str, Any]:
+    """A copy of an ``_india_tree`` with its first holding's ticker replaced."""
+    import copy
+
+    out = copy.deepcopy(tree)
+    out["root"]["children"][0]["children"][0]["children"][0]["ticker"] = ticker
+    return out
+
+
 def test_inr_cash_outside_the_inr_view_is_converted(
     in_world: tuple[World, FakeIndia, _MultiTickerProvider],
 ) -> None:

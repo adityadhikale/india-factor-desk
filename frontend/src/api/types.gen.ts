@@ -1616,7 +1616,7 @@ export interface components {
             label: string;
             /**
              * Ticker
-             * @description Yahoo ticker of a holding; None for every other row.
+             * @description Yahoo ticker of a holding, or MF:<scheme code> for an AMFI fund; None for every other row.
              */
             ticker: string | null;
             /**
