@@ -13,7 +13,7 @@ export const FACTOR_SET_NOTE =
 
 const NOTES: Partial<Record<FactorSet, string>> = {
   india:
-    "Factors: IIM Ahmedabad four-factor library (Mkt-RF, SMB, HML, WML) in INR. US-only sections are hidden.",
+    "Factors: IIM Ahmedabad four-factor library (Mkt-RF, SMB, HML, WML) in INR. Shrunk betas are left out (their prior is built from US portfolios).",
   india_nowcast:
     "Factors: IIM Ahmedabad library, extended past its last date by the CREST nowcast (Mkt-RF, SMB, HML, RF). Momentum is not nowcast, so Carhart stops at the IIMA end; HML is a low-confidence proxy.",
   europe: FACTOR_SET_NOTE,

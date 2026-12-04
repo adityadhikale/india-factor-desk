@@ -557,6 +557,27 @@ def _preload_when_ready(host: str, port: int) -> None:
     threading.Thread(target=preload, name="preload-report-code", daemon=True).start()
 
 
+def _warm_nowcast_when_ready(host: str, port: int, deps: object) -> None:
+    """Once the server listens, start the nowcast build in the background when its cache is
+    missing or stale (daemon thread), so the first nowcast report does not wait ~15 minutes."""
+    probe_host = _reachable_host(host)
+
+    def warm() -> None:
+        if not _wait_until_listening(probe_host, port):
+            return
+        try:
+            from factordesk.data.india_nowcast import warm_nowcast
+
+            warm_nowcast(
+                provider=getattr(deps, "price_provider"),  # noqa: B009
+                data_dir=getattr(deps, "data_dir"),  # noqa: B009
+            )
+        except Exception:  # a failed warm-up leaves the build to the first nowcast report
+            logger.warning("nowcast warm-up failed", exc_info=True)
+
+    threading.Thread(target=warm, name="warm-nowcast", daemon=True).start()
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     # Imported here: the web stack is heavy and only this command needs it.
     import uvicorn
@@ -612,7 +633,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         from factordesk.api.deps import default_deps
         from factordesk.api.main import create_app
 
-        uvicorn.run(create_app(default_deps(static_dir)), host=host, port=port)
+        deps = default_deps(static_dir)
+        _warm_nowcast_when_ready(host, port, deps)
+        uvicorn.run(create_app(deps), host=host, port=port)
     return EXIT_OK
 
 

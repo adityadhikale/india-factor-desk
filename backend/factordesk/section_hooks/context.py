@@ -52,11 +52,18 @@ class WorldBenchmarkInput:
     history: PriceHistory | None
     unavailable_reason: str | None = None
     note: str | None = None
+    audit_history: PriceHistory | None = None
+    """The unconverted history when ``history`` was converted to the reference currency. The
+    audit runs on it: a conversion breaks the link between Close, Adj Close and each dividend,
+    so the converted frame would fail the distribution checks on every ex-date."""
 
 
 USD_CASH_LEAF = "usd_cash"
-"""Backtest leaf of the USD cash instruments in the EUR view (their return is converted); the
-unallocated weight stays in the backtest's own cash leaf, which is euro cash in that view."""
+"""Backtest leaf of the USD cash instruments outside the USD view (their return is converted);
+the unallocated weight stays in the backtest's own cash leaf, the reference currency's cash."""
+INR_CASH_LEAF = "inr_cash"
+"""Backtest leaf of the INR cash instruments outside the INR view (the IIMA risk-free rate,
+converted to the reference currency)."""
 
 
 @dataclass(frozen=True)
@@ -116,7 +123,8 @@ class PortfolioBacktestInput:
     holdings: HoldingsInput | None = None
     """The backtest and tree layout behind the holdings section (read by the ``holdings`` hook)."""
     unallocated_currency: str | None = None
-    """``"EUR"`` when the unallocated weight is held as euro cash (the EUR view); ``None``: USD."""
+    """The reference currency (``"EUR"``, ``"INR"``) when the unallocated weight is held as that
+    currency's cash; ``None``: USD cash."""
 
 
 @dataclass(frozen=True)

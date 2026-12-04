@@ -86,6 +86,7 @@ from factordesk.report.base import Tag as Tag
 from factordesk.report.sections.alpha_strip import ALPHA_STRIP_SECTION, AlphaStrip
 from factordesk.report.sections.energy import ENERGY_SECTION, EnergySection
 from factordesk.report.sections.fragility import FRAGILITY_SECTION, FragilitySection
+from factordesk.report.sections.global_exposure import GLOBAL_EXPOSURE_SECTION, GlobalExposure
 from factordesk.report.sections.holdings import HOLDINGS_SECTION, HoldingsSection
 from factordesk.report.sections.kalman import KALMAN_SECTION, KalmanBetaSeries
 from factordesk.report.sections.lead_lag import LEAD_LAG_SECTION, LeadLagSection
@@ -122,6 +123,7 @@ SECTIONS: tuple[SectionSpec, ...] = (
     KALMAN_SECTION,
     TAIL_RISK_SECTION,
     ALPHA_STRIP_SECTION,
+    GLOBAL_EXPOSURE_SECTION,
     PORTFOLIO_BACKTEST_SECTION,
     HOLDINGS_SECTION,
     MACRO_SECTION,
@@ -261,6 +263,21 @@ class FactorStat(FrozenModel):
     tag: Tag | None = Field(description="'reliable' when BH rejects at q = 0.05, else 'noise'.")
     interpretation: str | None = Field(
         description="Plain-English reading; generated only for reliable betas."
+    )
+    factor_vol_annual: float | None = Field(
+        default=None,
+        description="Volatility of the factor on the regression rows, sqrt(P) x sd (decimal a "
+        "year). None where not computed.",
+    )
+    exposure_annual: float | None = Field(
+        default=None,
+        description="|beta| x factor_vol_annual: the yearly return a typical factor move gives "
+        "(decimal). None where not computed.",
+    )
+    material: bool | None = Field(
+        default=None,
+        description="True when exposure_annual is at least 1% a year. Independent of the tag: "
+        "a beta can be significant and small, or large and noisy. None where not computed.",
     )
 
 
@@ -519,6 +536,7 @@ _OMITTED_WHEN_DEFAULT: tuple[str, ...] = (
     "model",
     "factor_set",
     "alpha_strip",
+    "global_exposure",
     "portfolio_backtest",
     "holdings",
     "macro",
@@ -699,6 +717,12 @@ class FactorReport(FrozenModel):
         description="Alpha under CAPM, FF3, FF5 and FF6 on the same rows, not ranked; absent "
         "(not null) when not computed.",
     )
+    global_exposure: GlobalExposure | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="India factor sets: the report's model plus the world market (ACWI), with "
+        "the alpha without and with it; absent (not null) when not computed.",
+    )
     portfolio_backtest: PortfolioBacktestSection | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
@@ -872,6 +896,11 @@ class ProgressStep(FrozenModel):
     label: str
     index: int = Field(ge=1, description="Position of the step in this run, from 1.")
     total: int = Field(ge=1, description="Number of steps in this run.")
+    detail: str | None = Field(
+        default=None,
+        description="How far a long step has come (the nowcast's first build), shown under it; "
+        "None on an ordinary step event. A detail event repeats the step it belongs to.",
+    )
 
 
 class ApiErrorEvent(ApiError):

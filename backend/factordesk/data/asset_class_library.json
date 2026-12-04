@@ -35,10 +35,10 @@
       "id": "cash_inr",
       "asset_class": "Cash",
       "sub_asset_class": "INR Cash",
-      "proxy": "LIQUIDBEES.NS",
-      "proxy_kind": "etf",
-      "note": "Nippon India ETF Liquid BeES (INR overnight/liquid cash proxy)",
-      "first_date": "2003-07-08",
+      "proxy": "RF",
+      "proxy_kind": "risk_free",
+      "note": "IIMA risk-free rate (91-day Treasury bill)",
+      "first_date": "1993-10-01",
       "currency": "INR"
     },
     {
@@ -161,6 +161,26 @@
       "first_date": "2003-12-05",
       "currency": "USD",
       "hedge_eur": true
+    },
+    {
+      "id": "fi_india_gilt",
+      "asset_class": "Fixed Income",
+      "sub_asset_class": "Indian Government Bonds (Gilt)",
+      "proxy": "LTGILTBEES.NS",
+      "proxy_kind": "etf",
+      "note": "Nippon India ETF Nifty 8-13 yr G-Sec Long Term Gilt (INR-quoted)",
+      "first_date": "2018-05-11",
+      "currency": "INR"
+    },
+    {
+      "id": "fi_india_corp",
+      "asset_class": "Fixed Income",
+      "sub_asset_class": "Indian Corporate Bonds (AAA PSU)",
+      "proxy": "EBBETF0430.NS",
+      "proxy_kind": "etf",
+      "note": "Bharat Bond ETF April 2030, AAA public-sector bonds; a target-maturity fund, so its duration shortens each year",
+      "first_date": "2019-12-30",
+      "currency": "INR"
     },
     {
       "id": "eq_eur_large",
@@ -300,6 +320,26 @@
       "proxy_kind": "etf",
       "note": "Nippon India ETF Nifty Next 50 Junior BeES",
       "first_date": "2003-02-21",
+      "currency": "INR"
+    },
+    {
+      "id": "eq_india_mid",
+      "asset_class": "Equities",
+      "sub_asset_class": "Equity India - Mid Cap",
+      "proxy": "MOM100.NS",
+      "proxy_kind": "etf",
+      "note": "Motilal Oswal Nifty Midcap 100 ETF",
+      "first_date": "2011-01-31",
+      "currency": "INR"
+    },
+    {
+      "id": "eq_india_small",
+      "asset_class": "Equities",
+      "sub_asset_class": "Equity India - Small Cap",
+      "proxy": "HDFCSML250.NS",
+      "proxy_kind": "etf",
+      "note": "HDFC Nifty Smallcap 250 ETF; short history (listed 2023)",
+      "first_date": "2023-02-21",
       "currency": "INR"
     },
     {

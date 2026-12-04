@@ -59,7 +59,11 @@ export interface UrlState {
   ccy: Currency | null;
   /** The factor set: `europe` for `fs=europe`; the US set when the URL has no `fs`. */
   fs: FactorSet;
+  /** Daily (no `freq`) or monthly returns (`freq=monthly`); absent means daily. */
+  freq?: Frequency;
 }
+
+export type Frequency = "daily" | "monthly";
 
 export type Mode = "ticker" | "track" | "portfolio";
 
@@ -151,6 +155,7 @@ export function parseUrl(search: string): UrlState {
     model: parseModel(params.get("model"), fs),
     ccy: parseCurrency(params.get("ccy")),
     fs,
+    ...(params.get("freq") === "monthly" ? { freq: "monthly" as const } : {}),
   };
 }
 
@@ -170,6 +175,7 @@ export function toSearch(state: UrlState): string {
   if (state.model !== defaultModelForSet(state.fs)) params.set("model", state.model);
   if (state.ccy !== null) params.set("ccy", state.ccy);
   if (state.fs !== DEFAULT_FACTOR_SET) params.set("fs", state.fs);
+  if (state.freq === "monthly") params.set("freq", "monthly");
   const text = params.toString();
   return text === "" ? "" : `?${text}`;
 }

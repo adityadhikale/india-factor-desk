@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { cloneReport, mockReport } from "../../test/fixture";
+import { nowcastReport } from "../../test/nowcastFixture";
 import { DataAuditPanel } from "./DataAuditPanel";
 
 function facts(container: HTMLElement): Record<string, string> {
@@ -130,5 +131,24 @@ describe("DataAuditPanel", () => {
     const foot = container.querySelector(".foot");
     expect(foot).not.toBeNull();
     expect(within(foot as HTMLElement).getByText(/Audit findings are reported, never acted on/)).toBeTruthy();
+  });
+});
+
+describe("DataAuditPanel nowcast block", () => {
+  it("shows the held-out fit of every factor and the nowcast rows", () => {
+    const { container } = render(<DataAuditPanel report={nowcastReport()} />);
+    expect(screen.getByRole("heading", { level: 3, name: "Nowcast" })).toBeTruthy();
+    const f = facts(container);
+    expect(f["IIMA data ends"]).toBe("30 Jun 2026");
+    expect(f["Nowcast as of"]).toBe("30 Sep 2026");
+    expect(f["Nowcast rows"]).toBe("64 of 559 rows in this report");
+    expect(f["Mkt-RF"]).toBe("0.97 daily, 0.99 monthly (passes)");
+    expect(f["SMB"]).toBe("0.89 daily (low confidence)");
+    expect(f["Mom"]).toBe("Not nowcast");
+  });
+
+  it("has no nowcast block off the nowcast set", () => {
+    render(<DataAuditPanel report={mockReport} />);
+    expect(screen.queryByRole("heading", { level: 3, name: "Nowcast" })).toBeNull();
   });
 });

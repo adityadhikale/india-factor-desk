@@ -12,8 +12,20 @@
 export const TREE_VERSION = 1;
 export const MAX_INSTRUMENTS = 50;
 export const MAX_COST_BPS = 1000;
-/** Library id of the USD cash line: the unallocated remainder goes there. */
+/** Library id of the USD cash line: the unallocated remainder goes there outside the INR view. */
 export const USD_CASH_LIBRARY_ID = "cash_usd";
+/** Library id of the INR cash line (the IIMA T-bill rate): the remainder goes there in the INR view. */
+export const INR_CASH_LIBRARY_ID = "cash_inr";
+
+/** The cash line that takes the remainder in a view: INR Cash in rupees, USD Cash otherwise. */
+export function cashLineFor(currency: string): string {
+  return currency === "INR" ? INR_CASH_LIBRARY_ID : USD_CASH_LIBRARY_ID;
+}
+
+/** The currency of the cash line `cashLineFor(currency)` picks. */
+export function cashCurrencyFor(currency: string): string {
+  return currency === "INR" ? "INR" : "USD";
+}
 /** Weights may add up to at most `1 + WEIGHT_TOLERANCE` (same constant as the backtest). */
 export const WEIGHT_TOLERANCE = 1e-9;
 
@@ -69,7 +81,7 @@ export interface LibraryLineLike {
   proxy_kind: "etf" | "risk_free" | "listed_proxy" | "none";
 }
 
-const TICKER_RE = /^[A-Za-z0-9.^=&-]{1,20}$/;
+const TICKER_RE = /^(?:[A-Za-z0-9.^=&-]{1,20}|MF:\d{4,10})$/;
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 // ----------------------------------------------------------------------------------- helpers
@@ -316,29 +328,32 @@ export function normalise(tree: PortfolioTree): PortfolioTree {
 }
 
 /**
- * Put the unallocated weight into USD cash: the first cash instrument of the USD cash line, which
- * is added from `library` when the tree has no such line. A tree at 100% (or over) comes back as is.
+ * Put the unallocated weight into cash: the first cash instrument of the cash line of the view
+ * (`cashLineFor`: INR Cash in the INR view, USD Cash otherwise), which is added from `library` when
+ * the tree has no such line. A tree at 100% (or over) comes back as is.
  */
 export function remainderToCash(
   tree: PortfolioTree,
   library: readonly LibraryLineLike[],
+  currency: string = "USD",
 ): PortfolioTree {
   const rest = remainder(tree);
   if (rest <= 0) return tree;
+  const lineId = cashLineFor(currency);
   let next = tree;
-  let sub = findSub(next, (s) => s.library_id === USD_CASH_LIBRARY_ID);
+  let sub = findSub(next, (s) => s.library_id === lineId);
   if (sub === undefined) {
-    const line = library.find((l) => l.id === USD_CASH_LIBRARY_ID);
+    const line = library.find((l) => l.id === lineId);
     if (line === undefined) return tree;
     next = addLine(next, line);
-    sub = findSub(next, (s) => s.library_id === USD_CASH_LIBRARY_ID);
+    sub = findSub(next, (s) => s.library_id === lineId);
     if (sub === undefined) return tree;
   }
   const subId = sub.id;
   const cash = sub.children.find((inst) => inst.kind === "cash");
   if (cash === undefined) {
     const inst: Instrument = {
-      id: freshId(next, `${USD_CASH_LIBRARY_ID}_i`),
+      id: freshId(next, `${lineId}_i`),
       kind: "cash",
       ticker: null,
       label: "Risk-free rate",
@@ -370,7 +385,7 @@ function pct(x: number): string {
  * on a holding without a ticker, no ticker on cash, unique ids. The same ticker may appear in two
  * lines. The currency of a ticker is not checked here: the run checks it.
  */
-export function validate(tree: PortfolioTree): Validation {
+export function validate(tree: PortfolioTree, currency: string = "USD"): Validation {
   const errors: string[] = [];
   const notices: string[] = [];
   if (tree.version !== TREE_VERSION) errors.push(`version must be ${TREE_VERSION}`);
@@ -427,7 +442,7 @@ export function validate(tree: PortfolioTree): Validation {
   }
   const rest = remainder(tree);
   if (rest > 0) {
-    notices.push(`${pct(rest)} is not allocated; it is held in USD cash.`);
+    notices.push(`${pct(rest)} is not allocated; it is held in ${currency} cash.`);
   }
   return { errors, notices };
 }

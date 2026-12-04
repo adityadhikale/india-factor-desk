@@ -172,8 +172,8 @@ def test_report_cache_key_differs_by_currency(tmp_path: Any) -> None:
         assert c.get("/api/report/SYN?ccy=EUR").status_code == 200
     keys = w.service.reports.keys()
     assert len(keys) == 2
-    assert {k[-1] for k in keys} == {"USD", "EUR"}
-    assert {k[:-1] for k in keys[:1]} == {k[:-1] for k in keys[1:]}
+    assert {k[7] for k in keys} == {"USD", "EUR"}  # (..., factor set, currency, frequency)
+    assert {k[:7] + k[8:] for k in keys[:1]} == {k[:7] + k[8:] for k in keys[1:]}
 
 
 def late_fx_sources(skip: int) -> CurrencySources:

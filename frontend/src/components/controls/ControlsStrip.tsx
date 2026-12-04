@@ -5,6 +5,7 @@ import type { Preset, UrlState } from "../../state/url";
 import { AnalysedRange } from "./AnalysedRange";
 import { CustomRange } from "./CustomRange";
 import { FactorDataLine } from "./FactorDataLine";
+import { FrequencyToggle } from "./FrequencyToggle";
 import { RangeChips } from "./RangeChips";
 import { TickerSearch } from "./TickerSearch";
 
@@ -169,6 +170,13 @@ export function ControlsStrip({
             unavailable={unavailable.map((o) => ({ preset: o.preset, reason: o.reason ?? "" }))}
           />
         )}
+      </div>
+      <div className="side-group">
+        <FrequencyToggle
+          selected={state.freq ?? "daily"}
+          disabled={noTicker}
+          onSelect={(freq) => onCommit({ freq })}
+        />
       </div>
       <div className="side-group">
         <FactorDataLine status={factorStatus} refreshing={refreshing} message={refreshMessage} onRefresh={onRefreshFactors} />

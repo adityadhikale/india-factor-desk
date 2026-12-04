@@ -114,6 +114,12 @@ describe("reading a file", () => {
     expect(instruments(tree).map((i) => [i.ticker, i.weight])).toEqual([["GLD", 0.25]]);
   });
 
+  it("takes an AMFI fund (MF:<scheme code>) as a holding", () => {
+    const tree = ok(`${HEADER}
+Equities,x,eq_india_mid,MF:120505,20`);
+    expect(instruments(tree).map((i) => [i.ticker, i.weight])).toEqual([["MF:120505", 0.2]]);
+  });
+
   it("takes a weight with a percent sign or a decimal comma", () => {
     const tree = ok(`${HEADER}\nx,y,eq_na_large,IVV,12.5 %\nx,y,fi_na_gov,IEF,"7,5"`);
     expect(instruments(tree).map((i) => i.weight)).toEqual([0.125, 0.075]);
@@ -181,9 +187,10 @@ describe("errors, with their line number", () => {
   });
 
   it("a ticker that is not valid, and RF outside a cash line", () => {
-    expect(errors(rows("x,y,eq_na_large,I V V,10", "x,y,fi_na_gov,RF,10"))).toEqual([
+    expect(errors(rows("x,y,eq_na_large,I V V,10", "x,y,fi_na_gov,RF,10", "x,y,eq_india_mid,MF:12,5"))).toEqual([
       'Line 2: ticker "I V V" is not a valid ticker',
       "Line 3: ticker RF (the risk-free rate) is only for a cash line",
+      'Line 4: ticker "MF:12" is not a valid ticker',
     ]);
   });
 

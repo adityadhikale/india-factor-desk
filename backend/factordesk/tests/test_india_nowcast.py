@@ -356,9 +356,11 @@ class _FakeBatch:
     def __init__(self, histories: dict[str, PriceHistory]) -> None:
         self.histories = histories
         self.calls = 0
+        self.builds = 0  # a build's first batch always holds the market proxy
 
     def fetch_many(self, tickers: Sequence[str]) -> BatchResult:
         self.calls += 1
+        self.builds += nc.MARKET_TICKER in tickers
         outcomes = tuple(
             TickerOutcome(ticker=t, history=self.histories[t])
             for t in dict.fromkeys(tickers)
@@ -454,13 +456,48 @@ def test_load_india_nowcast_builds_caches_and_serves(
 
     # Same session: served from the cache, nothing downloaded again.
     again = nc.load_india_nowcast("monthly", **kwargs)
-    assert batch.calls == 1
+    assert batch.builds == 1
     assert again.index[-1] > pd.Timestamp("2025-12-31")
     assert again.attrs["nowcast"]["nowcast_last_date"] == meta["nowcast_last_date"]
     status = nc.nowcast_status("daily", data_dir=tmp_path, now=NOW)
     assert status is not None
     assert status.last_date == date.fromisoformat(meta["nowcast_last_date"])
     assert not status.stale
+
+
+def test_a_first_build_tells_the_report_how_far_its_download_has_come(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first build takes minutes on the real universe; the report said nothing meanwhile.
+    from factordesk import progress
+    from factordesk.report.schema import ProgressStep
+
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    events: list[ProgressStep] = []
+    reporter = progress.StepReporter(progress.plan_of(), events.append)
+    with progress.reporting(reporter):
+        nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    details = [e.detail for e in events if e.detail is not None]
+    total = 2 + len(nc.HML_PROXY_TICKERS) + 210
+    assert details[0] == nc.build_progress_text(nc.FETCH_CHUNK, total)
+    assert details[-1] == nc.build_progress_text(total, total)
+    assert len(details) == -(-total // nc.FETCH_CHUNK)  # one line per download batch
+    assert {e.step for e in events if e.detail} == {"factors"}
+    assert [e.step for e in events if e.detail is None] == ["prices", "factors"]
+    assert not nc._PROGRESS  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_detail_after_a_later_step_is_dropped() -> None:
+    from factordesk import progress
+    from factordesk.report.schema import ProgressStep
+
+    events: list[ProgressStep] = []
+    reporter = progress.StepReporter(progress.plan_of(), events.append)
+    reporter.step("models")
+    reporter.detail("factors", "late")
+    assert all(e.detail is None for e in events)
+    reporter.detail("fx", "not in the plan")
+    assert [e.step for e in events] == ["prices", "factors", "models"]
 
 
 def test_load_india_nowcast_refuses_a_thin_universe(
@@ -597,3 +634,124 @@ def test_india_report_has_no_nowcast_block(tmp_path: Path) -> None:
         res = client.get("/api/report/RELIANCE.NS?factor_set=india")
         assert res.status_code == 200, res.text
         assert "nowcast" not in res.json()
+        notes = res.json()["notes"]
+        assert any("IIM Ahmedabad factor release" in n for n in notes)
+        assert not any("Fama-French data vintage" in n for n in notes)
+        assert not any("US-only sections" in n for n in notes)
+
+
+def _fake_kwargs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    library, batch, csv, shares = _fake_world()
+    monthly = _compound_monthly(library)
+
+    def fake_load_india(frequency: str, **_: Any) -> pd.DataFrame:
+        frame = library.copy() if frequency == "daily" else monthly.copy()
+        frame.attrs = dict(library.attrs)
+        return frame
+
+    monkeypatch.setattr(nc, "load_india", fake_load_india)
+    return {
+        "provider": batch,
+        "data_dir": tmp_path,
+        "fetch": lambda _url: (csv, None),  # pyright: ignore[reportUnknownLambdaType]
+        "shares_fetcher": shares.get,
+        "rate_fetch": _rate_csv,
+    }
+
+
+def test_background_load_serves_the_stale_build_and_rebuilds_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    batch = kwargs["provider"]
+    nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    first_stamp = nc.nowcast_stamp(tmp_path)
+    assert first_stamp is not None and batch.builds == 1
+
+    later = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)  # a newer NSE session: the cache is due
+    served = nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    # The stale build comes back at once; the rebuild runs in its own thread.
+    assert served.attrs["nowcast"]["nowcast_last_date"] is not None
+    thread = nc._BUILDS.get(tmp_path / "factors" / "india_nowcast")  # pyright: ignore[reportPrivateUsage]
+    if thread is not None:
+        # A second call while it runs starts nothing new.
+        nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+        thread.join(timeout=60)
+    assert not nc.nowcast_building(tmp_path)
+    assert batch.builds == 2
+    assert nc.nowcast_stamp(tmp_path) != first_stamp
+
+    # Same session again: the new build is current, nothing is started.
+    nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    assert batch.builds == 2
+
+
+def test_background_build_failure_keeps_serving_the_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    stamp = nc.nowcast_stamp(tmp_path)
+
+    def broken(_url: str) -> tuple[bytes, str | None]:
+        raise OSError("offline")
+
+    later = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+    kwargs["provider"] = _FakeBatch({})  # no prices at all: the rebuild fails
+    kwargs["fetch"] = broken
+    served = nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    assert served.attrs["nowcast"] is not None
+    thread = nc._BUILDS.get(tmp_path / "factors" / "india_nowcast")  # pyright: ignore[reportPrivateUsage]
+    if thread is not None:
+        thread.join(timeout=60)
+    assert nc.nowcast_stamp(tmp_path) == stamp
+    # The failed attempt counts: no second start within the retry window.
+    nc.load_india_nowcast("daily", now=later, background=True, **kwargs)
+    assert not nc.nowcast_building(tmp_path)
+
+
+def test_warm_nowcast_skips_a_current_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kwargs = _fake_kwargs(tmp_path, monkeypatch)
+    nc.load_india_nowcast("daily", now=NOW, **kwargs)
+    assert nc.warm_nowcast(provider=kwargs["provider"], data_dir=tmp_path, now=NOW) is None
+
+
+def test_service_drops_reports_of_an_older_nowcast_build(tmp_path: Path) -> None:
+    world = make_world(tmp_path)
+    base = india_of(world.factors.frame)
+    builds = {"frame": _nowcast_frame(base.iloc[:-20], n_tail=40), "stamp": "a"}
+    reliance = _india_price_history(base, "RELIANCE.NS")
+    provider = _MultiTickerProvider(
+        histories={"RELIANCE.NS": reliance},
+        securities={"RELIANCE.NS": Security(name="Reliance", currency="INR", exchange="NSI")},
+    )
+    deps = dataclasses.replace(
+        world.service.deps,
+        price_provider=provider,
+        load_set_frame={"india_nowcast": lambda _now: builds["frame"]},  # pyright: ignore[reportUnknownLambdaType]
+        set_stamp=lambda _set: str(builds["stamp"]),  # pyright: ignore[reportUnknownLambdaType]
+    )
+    with serve(create_app(deps)) as client:
+        url = "/api/report/RELIANCE.NS?factor_set=india_nowcast"
+        first = FactorReport.model_validate_json(client.get(url).text)
+        assert first.nowcast is not None
+
+        builds["frame"] = _nowcast_frame(base, n_tail=30)  # the background build finished
+        builds["stamp"] = "b"
+        second = FactorReport.model_validate_json(client.get(url).text)
+        assert second.nowcast is not None
+        assert second.nowcast.library_last_date != first.nowcast.library_last_date
+
+
+def test_nowcast_html_export_shows_the_nowcast_block(
+    nowcast_client: tuple[ApiClient, pd.DataFrame],
+) -> None:
+    client, _ = nowcast_client
+    res = client.get("/api/report/RELIANCE.NS/html?factor_set=india_nowcast")
+    assert res.status_code == 200, res.text
+    assert "<h3>Nowcast</h3>" in res.text
+    assert "Nowcast as of" in res.text
+    assert "0.98 daily, 0.98 monthly (passes)" in res.text
+    assert "Not nowcast" in res.text

@@ -41,11 +41,18 @@ USD_CASH_LIBRARY_ID: Final = "cash_usd"
 EUR_CASH_LIBRARY_ID: Final = "cash_eur"
 """Library id of the EUR cash line: the EUR view replaces its proxy (FXE) by the euro cash index."""
 
+INR_CASH_LIBRARY_ID: Final = "cash_inr"
+FUND_TICKER_PREFIX: Final = "MF:"
+"""An AMFI mutual fund holding is MF:<scheme code>; its NAV comes from AMFI, not Yahoo."""
+"""Library id of the INR Cash line: it earns the IIMA risk-free rate (the 91-day T-bill), held
+as the reference cash in the INR view and converted in the other views."""
+
 CHF_CASH_LIBRARY_ID: Final = "cash_chf"
 """Library id of the CHF Cash line: both views replace its proxy (FXF) by the SARON cash index,
 converted to the reference currency, unless SARON or the franc's rate is unavailable."""
 
-_TICKER_RE = re.compile(r"^[A-Za-z0-9.^=&-]{1,20}$")  # same rule as data.prices.validate_ticker
+# Same rule as data.prices.validate_ticker, plus an AMFI fund code (MF:<scheme code>).
+_TICKER_RE = re.compile(r"^(?:[A-Za-z0-9.^=&-]{1,20}|MF:\d{4,10})$")
 
 Text = Annotated[str, Field(min_length=1, max_length=80)]
 NodeId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")]
@@ -157,7 +164,8 @@ class PortfolioTree(FrozenModel):
         """Plain-words notices for a valid tree (never errors)."""
         rest = self.remainder
         if rest > 0.0:
-            return [f"{rest:.2%} is not allocated; it is held in USD cash."]
+            cash = self.reference_currency
+            return [f"{rest:.2%} is not allocated; it is held in {cash} cash."]
         return []
 
 
@@ -165,7 +173,8 @@ class PortfolioTree(FrozenModel):
 
 LIBRARY_PATH: Final = Path(__file__).resolve().parents[1] / "data" / "asset_class_library.json"
 RISK_FREE_PROXY: Final = "RF"
-"""Proxy value of the USD cash line: the French risk-free rate, not a ticker."""
+"""Proxy value of the risk-free cash lines, not a ticker: the French rate (USD Cash) or the
+IIMA rate (INR Cash)."""
 
 ProxyKind = Literal["etf", "risk_free", "listed_proxy", "none"]
 

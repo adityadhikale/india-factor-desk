@@ -27,11 +27,11 @@ describe("requests carry the factor set", () => {
     expect(reportQueryKey(europe).at(-1)).toBe("europe");
   });
 
-  it("sends factor_set in the upload form for the Europe set only", () => {
+  it("always sends factor_set in the upload form", () => {
     const file = new File(["date,return\n"], "r.csv");
     expect(uploadBody({ file, name: "", grossNet: "", factorSet: "europe" }).get("factor_set")).toBe("europe");
-    expect(uploadBody({ file, name: "", grossNet: "", factorSet: "us" }).has("factor_set")).toBe(false);
-    expect(uploadBody({ file, name: "", grossNet: "" }).has("factor_set")).toBe(false);
+    expect(uploadBody({ file, name: "", grossNet: "", factorSet: "us" }).get("factor_set")).toBe("us");
+    expect(uploadBody({ file, name: "", grossNet: "" }).get("factor_set")).toBe("india");
   });
 
   it("puts factor_set in the portfolio body for the Europe set only, beside reference_currency", () => {

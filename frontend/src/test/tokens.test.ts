@@ -194,8 +194,9 @@ describe("fonts ship in the bundle", () => {
     expect(existsSync(join(SRC, "assets", "fonts", "IBMPlexSans-OFL.txt"))).toBe(true);
   });
 
-  it("imports Plus Jakarta Sans from Google Fonts in index.html", () => {
+  it("loads no font from a third party (the content-security policy blocks it; IBM Plex Sans is self-hosted)", () => {
     const html = readFileSync(resolve(SRC, "..", "index.html"), "utf8");
-    expect(html).toContain("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans");
+    expect(html).not.toContain("fonts.googleapis.com");
+    expect(html).not.toContain("fonts.gstatic.com");
   });
 });

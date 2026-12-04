@@ -7,6 +7,7 @@ feature fills its panel in.
 
 from factordesk.report.panels import alpha_strip as alpha_strip
 from factordesk.report.panels import fragility as fragility
+from factordesk.report.panels import global_exposure as global_exposure
 from factordesk.report.panels import kalman as kalman
 from factordesk.report.panels import lead_lag as lead_lag
 from factordesk.report.panels import performance as performance

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -132,7 +133,7 @@ def test_currency_context_inr_cash_and_factor_conversion() -> None:
 
     cash = inr_ctx.cash(DATES)
     assert list(cash.index) == list(DATES[1:])
-    assert cash.eq(0.0002).all()
+    np.testing.assert_allclose(cash.to_numpy(), 0.0002, rtol=1e-9)  # compounded, one day each
 
     india_df = _india_frame()
     # Same currency (INR -> INR) passes through untouched without conversion
@@ -148,7 +149,7 @@ def test_currency_context_inr_cash_and_factor_conversion() -> None:
     usd_ctx = CurrencyContext("USD", sources)
     in_usd = usd_ctx.factors(india_df)
     assert len(in_usd) == len(india_df) - 1
-    assert in_usd["RF"].eq(0.00015).all()
+    np.testing.assert_allclose(in_usd["RF"].to_numpy(), 0.00015, rtol=1e-9)
 
 
 @pytest.mark.live

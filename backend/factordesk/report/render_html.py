@@ -22,6 +22,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+from factordesk.factor_sets import factor_set_spec
 from factordesk.report.panel_registry import register_panel, registered_panels
 from factordesk.report.schema import (
     FACTOR_NAMES,
@@ -572,11 +573,20 @@ def _security_line(report: FactorReport) -> str:
     return f'<p class="coverage">{esc(text)}</p>' if text else ""
 
 
+def _basis_text(report: FactorReport) -> str:
+    """'India (IIMA) factors, in Indian rupees': the factor set and the reference currency."""
+    spec = factor_set_spec(report.factor_set or "us")
+    ccy = report.currency.reference if report.currency is not None else "USD"
+    return f"{spec.long_label} factors, in {_CURRENCY_NAMES.get(ccy, ccy)}"
+
+
 def _header(report: FactorReport) -> str:
     d = report.data
     items = _notice_items(report)
     ago = _plural(d.factors_days_behind, "day", "days")
-    chips = f'<span class="chip">Factor data ends {_d_long(d.factors_last_date)} ({ago} ago)</span>'
+    chips = f'<span class="chip">{esc(_basis_text(report))}</span>'
+    ends = f"Factor data ends {_d_long(d.factors_last_date)} ({ago} ago)"
+    chips += f'<span class="chip">{ends}</span>'
     if items:
         chips += (
             f'<a class="chip warn" href="#notice">{_plural(len(items), "warning", "warnings")}</a>'
@@ -640,6 +650,10 @@ def _equation(report: FactorReport) -> str:
     )
 
 
+HIDDEN_NOTE = "Not shown: the price audit found errors"
+"""The note of the fitted headline figures when the audit found errors."""
+
+
 def _kpis(report: FactorReport) -> str:
     g, d = report.regression, report.data
     if g.status != "ok":
@@ -649,11 +663,10 @@ def _kpis(report: FactorReport) -> str:
         )
         return f'<section class="kpis" aria-label="Headline statistics">{body}</section>'
     # Validation F4: with audit errors one bad row can dominate every fitted number, so the
-    # fitted tiles are muted and alpha carries no significance claim (the values stay shown).
+    # fitted figures (alpha, R², residual volatility) are not shown at all.
     audit_errors = d.audit_status == "errors"
-    fit_cls = "ns" if audit_errors else ""
     if audit_errors:
-        alpha_note, alpha_cls = "Not interpretable: the price audit found errors", "ns"
+        alpha_note, alpha_cls = HIDDEN_NOTE, "ns"
     elif g.alpha_tag == "reliable":
         alpha_note, alpha_cls = "Distinguishable from zero at 5%", ""
     elif g.alpha_tag == "noise":
@@ -665,12 +678,12 @@ def _kpis(report: FactorReport) -> str:
     )
     cells = [
         ("Alpha, a year", esc(_pct(g.alpha_annual)), alpha_note, alpha_cls),
-        ("R&#178;", esc(_num(g.r2, 4)), "Share of daily variance the factors explain", fit_cls),
+        ("R&#178;", esc(_num(g.r2, 4)), "Share of daily variance the factors explain", ""),
         (
             "Residual volatility",
             esc(_pct(g.sigma_e_annual, 1, False)),
             "A year, left unexplained by the factors",
-            fit_cls,
+            "",
         ),
         ("Observations", f"{d.n_obs:,}", excl, ""),
         (
@@ -680,6 +693,8 @@ def _kpis(report: FactorReport) -> str:
             "dates",
         ),
     ]
+    if audit_errors:
+        cells = [(c[0], "&#8211;", HIDDEN_NOTE, "ns") for c in cells[:3]] + cells[3:]
     body = "".join(
         f'<div class="kpi {cls}"><dt>{lab}</dt><dd class="v">{val}</dd>'
         f'<dd class="n">{esc(note)}</dd></div>'
@@ -814,7 +829,9 @@ def _exposure_reading(stats: Sequence[FactorStat]) -> str:
         b = _fin(s.beta)
         if b is None:
             continue
-        if not _is_reliable(s):
+        # A style beta that is clear but moves the return by under 1% a year is no tilt either
+        small = s.name != "Mkt-RF" and s.material is False
+        if not _is_reliable(s) or small:
             quiet.append(f"{_plain_name(s.name).lower() or s.name} ({s.name})")
             continue
         if s.name == "Mkt-RF":
@@ -836,6 +853,25 @@ def _exposure_reading(stats: Sequence[FactorStat]) -> str:
         q = ", ".join(quiet[:-1]) + " or " + quiet[-1] if len(quiet) > 1 else quiet[0]
         text += f" There is no clear tilt to {q}."
     return text.strip()
+
+
+MATERIAL_TEXT = (
+    "Material marks a beta whose exposure moves the return by at least 1% a year: |beta| times "
+    "the factor's annual volatility. It is about size, not significance: a beta can be "
+    "significant and small, or large and noisy."
+)
+
+
+def _material_cue(s: FactorStat) -> str:
+    """The Material cue of a beta, with its yearly size as the tooltip ('' when not material)."""
+    if not s.material or s.exposure_annual is None or s.factor_vol_annual is None:
+        return ""
+    tip = (
+        f"Material: a typical year's move in {s.name} (volatility "
+        f"{_pct(s.factor_vol_annual, 1, signed=False)}) moves the return by about "
+        f"{_pct(s.exposure_annual, 1, signed=False)} through this beta, at least 1% a year."
+    )
+    return f'<span class="cue-material" title="{esc(tip)}">Material</span>'
 
 
 def _exposures_panel(report: FactorReport) -> str:
@@ -888,7 +924,7 @@ def _exposures_panel(report: FactorReport) -> str:
             f'<tr id="beta-{esc(s.name)}" class="{"ns" if ns else ""}" tabindex="-1">'
             f"{_name_cell(s.name, _plain_name(s.name))}{_bar_cell(tip, ticks, lo, hi, marks)}"
             f'<td class="num strong">{esc(_sgn(b))}</td><td class="num">{esc(_tstat(s.z))}</td>'
-            f'<td class="num sig">{"No" if ns else "Yes"}</td>'
+            f'<td class="num sig">{"No" if ns else "Yes"}{_material_cue(s)}</td>'
             f'<td class="num">{esc(_sgn(a)) if a is not None else "&#8211;"}</td></tr>'
         )
     legend = _legend(
@@ -908,6 +944,7 @@ def _exposures_panel(report: FactorReport) -> str:
     fold = [
         "Reliable means the Benjamini-Hochberg adjusted p is below 0.05 (Yes in the Significant "
         "column); noise means it is not (No, shown faded).",
+        MATERIAL_TEXT,
         g.caption,
         f"The diamond and the Avg {win}d column are the mean of the overlapping rolling estimates.",
         *_label_texts(report, g.labels),
@@ -1343,6 +1380,45 @@ def _dates_text(dates: Sequence[date], limit: int = 6) -> str:
     return f" ({shown}" + (f" and {more} more)" if more > 0 else ")")
 
 
+NOWCAST_STATUS_TEXT = {
+    "pass": "passes",
+    "low_confidence": "low confidence",
+    "insufficient_data": "not scored",
+    "not_nowcast": "not nowcast",
+}
+
+
+def nowcast_facts(report: FactorReport) -> list[tuple[str, str]]:
+    """The Nowcast block of Data and audit: where IIMA ends, how far the nowcast runs, how many
+    rows of this report are nowcast, and each factor's held-out fit. Empty off the nowcast set."""
+    n = report.nowcast
+    if n is None:
+        return []
+    facts = [
+        ("IIMA data ends", _d_long(n.library_last_date)),
+        (
+            "Nowcast as of",
+            _d_long(n.nowcast_last_date) if n.nowcast_last_date else "no nowcast rows yet",
+        ),
+        ("Nowcast rows", f"{n.rows_in_sample} of {report.data.n_obs} rows in this report"),
+    ]
+    for c in n.checks:
+        words = NOWCAST_STATUS_TEXT.get(c.status, c.status)
+        if c.daily_corr is None:
+            facts.append((c.factor, words.capitalize()))
+            continue
+        monthly = "" if c.monthly_corr is None else f", {c.monthly_corr:.2f} monthly"
+        facts.append((c.factor, f"{c.daily_corr:.2f} daily{monthly} ({words})"))
+    facts.append(
+        (
+            "Method",
+            f"Held-out correlation with IIMA; a factor passes at {n.pass_correlation:.2f}. "
+            f"Models with momentum end on {_d_long(n.library_last_date)}.",
+        )
+    )
+    return facts
+
+
 def _data_panel(report: FactorReport) -> str:
     d = report.data
     q = "What went into these numbers, and what was left out?"
@@ -1375,6 +1451,10 @@ def _data_panel(report: FactorReport) -> str:
         ("Factors", d.factors_source_url),
     ]
     dl = "".join(f"<div><dt>{esc(a)}</dt><dd>{esc(b)}</dd></div>" for a, b in facts)
+    nowcast = nowcast_facts(report)
+    if nowcast:
+        rows = "".join(f"<div><dt>{esc(a)}</dt><dd>{esc(b)}</dd></div>" for a, b in nowcast)
+        dl += f'</dl><h3>Nowcast</h3><dl class="facts nowcast">{rows}'
     finds = "".join(
         f'<li class="sev-{esc(f.severity)}">{GLYPHS.get(f.severity, "")}'
         f'<span class="sev">{esc(f.severity.capitalize())}</span>'

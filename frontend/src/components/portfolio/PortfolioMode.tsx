@@ -9,7 +9,7 @@ import { expectedPlan, PORTFOLIO_RUN, runView, useRunProgress } from "../../api/
 import type { FactorReport } from "../../api/types";
 import type { PortfolioRunInput } from "../../api/queries";
 import { lineCount } from "../../portfolio/composer";
-import { buildPreset, presetById } from "../../portfolio/presets";
+import { buildPreset, presetById, presetsFor } from "../../portfolio/presets";
 import type { PresetId } from "../../portfolio/presets";
 import { reportCurrency } from "../../api/currency";
 import { remainder, totalWeight } from "../../portfolio/tree";
@@ -83,7 +83,7 @@ export function PortfolioMode({ state, currency, onCurrency, factorSet, onFactor
 
   // The steps of the run, the page that shows them and the reveal of the report that arrives.
   const progress = useRunProgress(PORTFOLIO_RUN);
-  const view = runView(progress, expectedPlan({ prices: true, fx: currency === "EUR" }));
+  const view = runView(progress, expectedPlan({ prices: true, fx: currency !== "USD" }));
   const visible = useRunVisible(pending, progress);
   const reveal = useReveal(run.data, pending, visible);
   useClearFinishedRun(PORTFOLIO_RUN, run.isSuccess);
@@ -169,6 +169,7 @@ export function PortfolioMode({ state, currency, onCurrency, factorSet, onFactor
         onCreate={create}
         library={libraryLines}
         onImport={importTree}
+        factorSet={factorSet}
       />
       <StatsSwitch />
     </>
@@ -188,7 +189,7 @@ export function PortfolioMode({ state, currency, onCurrency, factorSet, onFactor
           its factor report. Portfolios are saved in this browser only. Start from a preset:
         </p>
         <div className="row">
-          {(["blank", "6040", "saa", "growth"] as const).map((id) => (
+          {presetsFor(factorSet).map(({ id }) => (
             <button
               key={id}
               type="button"

@@ -20,7 +20,7 @@ from factordesk.api.service import (
     default_model_for_set,
     get_report_service,
 )
-from factordesk.data.french import FactorSet
+from factordesk.data.french import FactorSet, Frequency
 from factordesk.report.schema import (
     ApiError,
     FactorModel,
@@ -53,19 +53,33 @@ Start = Annotated[date | None, Query(description="First requested date, YYYY-MM-
 End = Annotated[date | None, Query(description="Last requested date, YYYY-MM-DD.")]
 Model = Annotated[
     FactorModel,
-    Query(description="Factor model: ff5 (default) or ff6 (FF5 plus momentum)."),
+    Query(
+        description="Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the "
+        "factor set's default model."
+    ),
 ]
 
 
 Ccy = Annotated[
     ReferenceCurrency,
-    Query(description="Reference currency of every figure: USD (default) or EUR."),
+    Query(
+        description="Reference currency of every figure: USD, EUR or INR; default: the factor "
+        "set's currency."
+    ),
 ]
 Factors = Annotated[
     FactorSet,
     Query(
-        description="Regional Fama-French factor set: us (default) or europe (Developed Europe, "
-        "published in US dollars)."
+        description="Factor set: us (default), europe (Developed Europe, in US dollars), india "
+        "(IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
+    ),
+]
+
+Freq = Annotated[
+    Frequency,
+    Query(
+        description="daily (default) or monthly: one total return per complete calendar month, "
+        "fitted on the monthly factor files."
     ),
 ]
 
@@ -79,8 +93,8 @@ async def get_ranges(
 ) -> RangeOptions:
     """Availability of every range preset for this ticker, with the reason when one is short.
 
-    ``ccy=EUR`` counts the days of the EUR report: a rate series that starts after the prices
-    leaves fewer days. 503 when the exchange rates cannot be reached (USD does not need them).
+    A ``ccy`` other than USD counts the days of that currency's report: a rate series that
+    starts after the prices leaves fewer days. 503 when the exchange rates cannot be reached.
     The presets follow the dates of the chosen factor set (the Europe files start in 1990).
     """
     resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
@@ -97,19 +111,27 @@ async def get_report(
     model: Model | None = None,
     ccy: Ccy | None = None,
     factor_set: Factors = "us",
+    frequency: Freq = "daily",
 ) -> FactorReport:
     """The factor report for a range preset or custom dates (neither: Full history).
 
-    ``ccy=EUR`` shows it in euros: returns converted with the exchange rate, cash at the euro
-    rate, factors converted. The report then carries a ``currency`` block. 503 when the
-    exchange rates or the euro rate cannot be reached (the USD view does not need them).
-    ``factor_set=europe`` uses the Developed Europe factors in place of the US ones; the report
-    then carries a ``factor_set`` field.
+    A ``ccy`` other than USD shows it in that currency: returns converted with the exchange
+    rate, cash at that currency's rate, factors converted when they are not already in it. The
+    report then carries a ``currency`` block. 503 when the exchange rates or the cash rate cannot
+    be reached. ``factor_set`` picks the factors (US, Developed Europe, IIMA India or its
+    nowcast); a non-US set is named in the report's ``factor_set`` field.
     """
     resolved_model = model if model is not None else default_model_for_set(factor_set)
     resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
     return await service.report(
-        check_ticker(ticker), preset, start, end, resolved_model, resolved_ccy, factor_set
+        check_ticker(ticker),
+        preset,
+        start,
+        end,
+        resolved_model,
+        resolved_ccy,
+        factor_set,
+        frequency,
     )
 
 
@@ -125,12 +147,18 @@ async def get_report_html(
     start: Start = None,
     end: End = None,
     model: Model | None = None,
+    ccy: Ccy | None = None,
     factor_set: Factors = "us",
+    frequency: Freq = "daily",
 ) -> HTMLResponse:
-    """The offline HTML report for the same ticker and range, as a file download."""
+    """The offline HTML report for the same ticker, range, currency and factor set as the
+    dashboard view, as a file download."""
     symbol = check_ticker(ticker)
     resolved_model = model if model is not None else default_model_for_set(factor_set)
-    page = await service.report_html(symbol, preset, start, end, resolved_model, factor_set)
+    resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
+    page = await service.report_html(
+        symbol, preset, start, end, resolved_model, factor_set, resolved_ccy, frequency
+    )
     return HTMLResponse(
         content=page,
         headers={"Content-Disposition": f'attachment; filename="{symbol}_report.html"'},

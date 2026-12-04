@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { FactorReport } from "../../../api/types";
 import { cloneReport } from "../../../test/fixture";
 import { withSection } from "../../../test/sectionFixtures";
-import { alphaRange, AlphaStripPanel, droppedText, INTRO } from "./AlphaStripPanel";
+import { nowcastReport } from "../../../test/nowcastFixture";
+import { alphaRange, AlphaStripPanel, droppedText, INTRO, nowcastEndText } from "./AlphaStripPanel";
 
 type Section = NonNullable<FactorReport["alpha_strip"]>;
 
@@ -99,5 +100,16 @@ describe("AlphaStripPanel", () => {
     render(<AlphaStripPanel report={r} />);
     expect(screen.getByText(/singular design/).textContent).toContain("singular design");
     expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+describe("AlphaStripPanel on the nowcast set", () => {
+  it("says why the strip ends before the headline model", () => {
+    const r = withSection(nowcastReport(), "alpha_strip");
+    const { container } = render(<AlphaStripPanel report={r} />);
+    const reading = container.querySelector(".reading")?.textContent ?? "";
+    expect(reading).toContain("The strip ends on 30 Jun 2026 because momentum is not nowcast");
+    expect(reading).toContain("the headline model runs to 30 Sep 2026.");
+    expect(nowcastEndText(cloneReport())).toBeNull();
   });
 });

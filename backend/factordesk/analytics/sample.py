@@ -300,8 +300,18 @@ def _no_rows_detail(
     req_end: date,
     fac_first: date,
     fac_last: date,
+    price_first: date,
+    price_last: date,
 ) -> str | None:
     """Single clear cause when no row aligns (validation F14), or None when causes are mixed."""
+    if price_first > fac_last:  # a new or thinly covered listing: no range would help
+        return (
+            f"its price history starts on {price_first}, after the factor data ends on {fac_last}"
+        )
+    if price_last < fac_first:
+        return (
+            f"its price history ends on {price_last}, before the factor data starts on {fac_first}"
+        )
     if not bool(in_range.any()):
         return (
             f"no price date falls in both the requested range ({req_start} to {req_end}) "
@@ -478,7 +488,16 @@ def align_returns(
     n = len(s_dates)
     if n < min_obs:
         detail = (
-            _no_rows_detail(in_range, price_nan, req_start, req_end, fac_first, fac_last)
+            _no_rows_detail(
+                in_range,
+                price_nan,
+                req_start,
+                req_end,
+                fac_first,
+                fac_last,
+                _as_date(price_index[0]),
+                _as_date(ret_dates[-1]),
+            )
             if n == 0
             else None
         )

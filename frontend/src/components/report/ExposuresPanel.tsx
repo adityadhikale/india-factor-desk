@@ -125,6 +125,11 @@ function ExposureTable({ model, stats }: { model: ExposureModel; stats: boolean 
             ) : null}
             <td role="cell" className={`num sig${r.significantText === "Yes" ? " yes" : ""}`}>
               {r.significantText}
+              {r.material ? (
+                <span className="cue-material" title={r.materialTitle ?? undefined}>
+                  Material
+                </span>
+              ) : null}
             </td>
             {stats ? (
               <td role="cell" className="num">
@@ -151,6 +156,10 @@ function ExposureTable({ model, stats }: { model: ExposureModel; stats: boolean 
   );
 }
 
+/** What the Material cue means: size, not significance. */
+export const MATERIAL_TEXT =
+  "Material marks a beta whose exposure moves the return by at least 1% a year: |beta| times the factor's annual volatility. It is about size, not significance: a beta can be significant and small, or large and noisy.";
+
 /** What the significance tag (the backend's "reliable") does and does not say (E9a). */
 export const NOISE_ONLY =
   "The tag protects against reading noise as a pattern, and nothing more: it does not show that a factor caused the returns or that the model is the right one.";
@@ -161,6 +170,7 @@ function footnotes(report: FactorReport, window: number): { footnote: string; ho
   const desc = texts["L-DESC"] ?? DEFAULT_DESC;
   const more = [
     "Significance uses the Benjamini-Hochberg adjusted p: below 0.05 reads Yes in the Significant column, otherwise No and the row is shown faded.",
+    MATERIAL_TEXT,
     g.caption,
     `The diamond and the Avg ${window}d column are the mean of the overlapping rolling estimates.`,
     ...g.labels.filter((k) => k !== "L-DESC").flatMap((k) => (texts[k] ? [texts[k]] : [])),

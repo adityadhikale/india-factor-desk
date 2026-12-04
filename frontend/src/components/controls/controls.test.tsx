@@ -479,7 +479,7 @@ describe("ControlsStrip", () => {
 
   it("disables the range chips and the date fields on the landing page and says why", () => {
     strip({ state: EMPTY_URL_STATE, ranges: undefined, report: undefined });
-    for (const radio of screen.getAllByRole("radio")) {
+    for (const radio of within(screen.getByRole("group", { name: "Date range" })).getAllByRole("radio")) {
       expect((radio as HTMLInputElement).disabled).toBe(true);
       expect((radio as HTMLInputElement).checked).toBe(false);
     }
@@ -506,7 +506,9 @@ describe("ControlsStrip", () => {
 
   it("clears the chip when custom dates are in the URL", () => {
     strip({ state: { ...EMPTY_URL_STATE, ticker: "SPY", start: "2024-01-02", end: "2025-01-02" } });
-    for (const radio of screen.getAllByRole("radio")) expect((radio as HTMLInputElement).checked).toBe(false);
+    for (const radio of within(screen.getByRole("group", { name: "Date range" })).getAllByRole("radio")) {
+      expect((radio as HTMLInputElement).checked).toBe(false);
+    }
     expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2024-01-02");
   });
 

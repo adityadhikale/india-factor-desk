@@ -59,7 +59,13 @@ from factordesk.analytics.diagnostics import (
     NOTE as DIAGNOSTICS_NOTE,
 )
 from factordesk.analytics.models import model_codes
-from factordesk.analytics.regression import Z_975, FullSampleRegression, run_regression
+from factordesk.analytics.regression import (
+    Z_975,
+    FullSampleRegression,
+    exposure_size,
+    is_material,
+    run_regression,
+)
 from factordesk.analytics.rolling import (
     PRIMARY_WINDOW,
     WINDOWS,
@@ -74,10 +80,15 @@ from factordesk.analytics.sample import (
     InsufficientHistoryError,
     build_subject_sample,
 )
-from factordesk.analytics.subject import ReturnSubject, subject_from_history
+from factordesk.analytics.subject import (
+    ReturnSubject,
+    subject_from_history,
+    subject_from_history_monthly,
+)
 from factordesk.data import factors as factor_data
 from factordesk.data import french, iima
-from factordesk.data.audit import AuditReport, audit_levels, audit_prices, calendar_for_ticker
+from factordesk.data.audit import AuditReport, audit_levels
+from factordesk.data.audit import audit_history as audit_history_of
 from factordesk.data.french import FactorSet
 from factordesk.data.prices import (
     SUPPORTED_CURRENCY,
@@ -143,6 +154,10 @@ STALE_AFTER_DAYS = factor_data.STALE_AFTER_DAYS
 logger = logging.getLogger(__name__)
 
 NOTE_VINTAGE = "Uses the current Fama-French data vintage; historical factor values can be revised."
+NOTE_VINTAGE_IIMA = (
+    "Uses the latest IIM Ahmedabad factor release (published about three times a year); "
+    "historical factor values can be revised between releases."
+)
 NOTE_SURVIVORSHIP = (
     "Only tickers that exist today can be analysed. Results for survivors are not "
     "representative of companies that were delisted."
@@ -169,7 +184,8 @@ NOTE_EUROPE_FACTORS_SERIES = (
 NOTE_INDIA_FACTORS = (
     "The factors are Indian Fama-French-Momentum factors from the IIM Ahmedabad data library "
     "(Agarwalla, Jacob and Varma, 2013), built in Indian rupees with the 91-day Treasury bill as "
-    "the risk-free rate. US-only sections (shrunk betas, world beta, macro, energy) are hidden."
+    "the risk-free rate. The shrunk-betas section is left out because its prior comes from US "
+    "factor portfolios."
 )
 NOTE_INDIA_FACTORS_SERIES = (
     "The factors are Indian Fama-French-Momentum factors from the IIM Ahmedabad data library "
@@ -182,7 +198,8 @@ NOTE_INDIA_NOWCAST = (
     "the Nifty 500, SMB from a size and momentum sort of today's Nifty Total Market constituents, "
     "HML from index return spreads (a proxy, low confidence) and RF from the 3-month interbank "
     "rate, each calibrated on the overlap with the library. Momentum is not nowcast, so Carhart "
-    "and the alpha strip end at the library's last date. US-only sections are hidden."
+    "and the alpha strip end at the library's last date. The shrunk-betas section is left out "
+    "because its prior comes from US factor portfolios."
 )
 NOTE_INDIA_NOWCAST_SERIES = (
     "The factors are the IIM Ahmedabad Indian Fama-French-Momentum factors (Agarwalla, Jacob and "
@@ -330,11 +347,25 @@ def _audit_status(report: AuditReport) -> AuditStatus:
 
 
 # ----------------------------------------------------------------------------- sections
+def _size_of(beta: float | None, vol: float | None) -> tuple[float | None, bool | None]:
+    """``exposure_annual`` and ``material`` of one beta (None, None when either is missing)."""
+    if beta is None or vol is None:
+        return None, None
+    return exposure_size(beta, vol), is_material(beta, vol)
+
+
 def _regression_section(
-    reg: FullSampleRegression, info: SampleInfo, gate_fired: bool = False
+    reg: FullSampleRegression,
+    info: SampleInfo,
+    gate_fired: bool = False,
+    factor_vols: Sequence[float] | None = None,
 ) -> Regression:
     fit = reg.fit
     n_betas = len(reg.names)
+    vols: list[float | None] = (
+        [None] * n_betas if factor_vols is None else [_finite(v) for v in factor_vols]
+    )
+    sizes = [_size_of(_finite(fit.params[i + 1]), vols[i]) for i in range(n_betas)]
     factors = [
         FactorStat(
             name=reg.names[i],
@@ -347,6 +378,9 @@ def _regression_section(
             ci_high=_finite(fit.ci_high[i + 1]),
             tag=reg.beta_tags[i],
             interpretation=reg.interpretations[i],
+            factor_vol_annual=vols[i],
+            exposure_annual=sizes[i][0],
+            material=sizes[i][1],
         )
         for i in range(len(reg.names))
     ]
@@ -610,9 +644,21 @@ def _risk_section(
     )
 
 
-def _price_section(subject: ReturnSubject, coverage_end: date) -> PriceSeries:
-    """The subject's levels for the chart: adjusted close of a ticker, NAV or growth index else."""
+FUND_REBASE_LEVEL = 100.0
+"""A converted fund NAV starts at this level on the chart."""
+
+
+def _price_section(
+    subject: ReturnSubject, coverage_end: date, *, rebase: bool = False
+) -> PriceSeries:
+    """The subject's levels for the chart: adjusted close of a ticker, NAV or growth index else.
+
+    With ``rebase`` the levels start at 100 on their first finite value: a fund NAV converted out
+    of rupees (about 0.2 in US dollars) is unreadable as a level; the returns are unchanged."""
     adj = subject.levels.to_numpy(dtype=np.float64)
+    finite = adj[np.isfinite(adj)]
+    if rebase and finite.size and finite[0] > 0:
+        adj = adj / finite[0] * FUND_REBASE_LEVEL
     return PriceSeries(
         dates=_dates(subject.calendar),
         adj_close=[float(v) if math.isfinite(v) else None for v in adj],
@@ -853,6 +899,14 @@ def _five_day_section(
     )
 
 
+def _global_warning(section: object | None) -> list[ReportWarning]:
+    """The global exposure section's warning (WP6) as a report warning, so the summary names it."""
+    message = getattr(section, "warning", None)
+    if not isinstance(message, str):
+        return []
+    return [ReportWarning(code="global_exposure", message=message)]
+
+
 def _warnings(
     sample: AnalysisSample,
     reg: FullSampleRegression,
@@ -968,8 +1022,12 @@ def assemble_report(
     converted: bool = False,
     audit_history: PriceHistory | None = None,
     factor_set: FactorSet = french.DEFAULT_FACTOR_SET,
+    frequency: french.Frequency = "daily",
 ) -> FactorReport:
     """Pure part of ``build_report``: everything after the data has been fetched.
+
+    ``frequency`` "monthly" builds the monthly ticker subject (one total return per complete
+    calendar month, ``subject_from_history_monthly``); ``factor_frame`` must then be monthly.
 
     ``start`` and ``end`` are the requested range (M2); None means the first return date and
     the last price date. They are reported as given, so nothing is clipped silently.
@@ -990,7 +1048,8 @@ def assemble_report(
     if not converted:
         check_currency(ticker, security, reference_currency=reference_currency)
     history = unique_dates(history)
-    subject = subject_from_history(
+    make_subject = subject_from_history_monthly if frequency == "monthly" else subject_from_history
+    subject = make_subject(
         history,
         label=ticker,
         currency=reference_currency
@@ -1024,11 +1083,7 @@ def _subject_audit(
     A ticker is audited on ``audit_history`` (its unconverted prices) when given."""
     if subject.history is not None:
         audited = subject.history if audit_history is None else unique_dates(audit_history)
-        audit = audit_prices(
-            audited.frame,
-            duplicate_dates=audited.duplicate_dates,
-            calendar=calendar_for_ticker(audited.ticker),
-        )
+        audit = audit_history_of(audited)
     else:
         audit = audit_levels(subject.levels, subject.frequency)
     if not subject.findings:
@@ -1123,12 +1178,17 @@ def _model_frame(factor_frame: pd.DataFrame, model: FactorModel) -> pd.DataFrame
     return out
 
 
-def _label_text(present: Mapping[str, object | None], subject: ReturnSubject) -> dict[str, str]:
+def _label_text(
+    present: Mapping[str, object | None], subject: ReturnSubject, vintage_note: str
+) -> dict[str, str]:
     """``report_label_text``, with the footnotes worded for the subject: a ticker keeps its own
-    wording, a portfolio or an uploaded record says "series"."""
+    wording, a portfolio or an uploaded record says "series"; the vintage footnote names the
+    factor library of the set (Fama-French or IIM Ahmedabad)."""
     texts = report_label_text(present)
     if subject.kind != "ticker" and "L-KTAIL" in texts:
         texts["L-KTAIL"] = L_KTAIL_SERIES
+    if "L-VINTAGE" in texts:
+        texts["L-VINTAGE"] = vintage_note
     return texts
 
 
@@ -1304,7 +1364,12 @@ def assemble_subject_report(
     progress.step("sections")
     core = CoreSections(
         data=data,
-        regression=_regression_section(reg, info, gate is not None and gate.fired),
+        regression=_regression_section(
+            reg,
+            info,
+            gate is not None and gate.fired,
+            [float(v) for v in risk_contribution_for(sample, reg).sigma_ann],
+        ),
         rolling=rolling_sections,
         average_beta=average,
         return_contribution=_return_section(
@@ -1318,7 +1383,11 @@ def assemble_subject_report(
         five_day_regression=_five_day_section(
             five, gate, sample.n, info, None if is_daily else NOT_DAILY_FIVE_DAY
         ),
-        price_series=_price_section(subject, sample.factor_last_date),
+        price_series=_price_section(
+            subject,
+            sample.factor_last_date,
+            rebase=subject.kind == "fund" and reference_currency != "INR",
+        ),
     )
     ctx = SectionContext(
         ticker=subject.label,
@@ -1359,10 +1428,11 @@ def assemble_subject_report(
         "india": NOTE_INDIA_FACTORS_SERIES,
         "india_nowcast": NOTE_INDIA_NOWCAST_SERIES,
     }
+    vintage_note = NOTE_VINTAGE_IIMA if spec.region == "india" else NOTE_VINTAGE
     if subject.kind == "ticker":
-        notes = [NOTE_DESC, NOTE_VINTAGE, _ticker_notes[factor_set], NOTE_SURVIVORSHIP]
+        notes = [NOTE_DESC, vintage_note, _ticker_notes[factor_set], NOTE_SURVIVORSHIP]
     else:
-        notes = [NOTE_DESC, NOTE_VINTAGE, _series_notes[factor_set]]
+        notes = [NOTE_DESC, vintage_note, _series_notes[factor_set]]
     if not is_daily:
         notes.append(NOTE_MONTHLY_TEMPLATE.format(k=len(codes) + 1))
     if model == "ff6":
@@ -1389,9 +1459,12 @@ def assemble_subject_report(
             "quality_gate": core.quality_gate,
             "five_day_regression": core.five_day_regression,
             "price_series": core.price_series,
-            "warnings": _warnings(sample, reg, audit, days_behind, gate),
+            "warnings": [
+                *_warnings(sample, reg, audit, days_behind, gate),
+                *_global_warning(present.get("global_exposure")),
+            ],
             "notes": notes,
-            "label_text": _label_text(present, subject),
+            "label_text": _label_text(present, subject, vintage_note),
             **present,
         }
     )
@@ -1460,7 +1533,8 @@ def build_report(
             downloaded_at = (
                 _as_utc(datetime.fromisoformat(raw_dl)) if isinstance(raw_dl, str) else None
             )
-        elif resolved_model == "ff6":
+        elif resolved_model == "ff6" or frequency == "monthly":
+            # FF6 file for FF5 too on monthly data (the model keeps its own columns)
             factor_frame = french.load_ff6(frequency, now=now_utc, factor_set="us")
             status = factor_data.factor_status(now=now_utc)
             downloaded_at = _as_utc(status.last_download_at) if status is not None else None
@@ -1504,6 +1578,7 @@ def build_report(
         model=resolved_model,
         reference_currency=ref_ccy,
         factor_set=factor_set,
+        frequency=frequency,
     )
 
 

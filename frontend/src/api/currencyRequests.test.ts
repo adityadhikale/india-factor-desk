@@ -27,17 +27,21 @@ describe("requests carry the reference currency", () => {
     expect(reportParams({ ...spy, ccy: "EUR" })).toEqual({ range: "3Y", model: "ff6", ccy: "EUR" });
   });
 
-  it("sends the record's currency always and ccy=EUR in the euro view of an upload", () => {
+  it("always sends the record's currency, the report currency, the model and the factor set of an upload", () => {
     const file = new File(["date,return\n"], "r.csv");
+    // The default India view: nothing may fall back to the API's US defaults (USD, ff5).
     const inr = uploadBody({ file, name: "", grossNet: "" });
     expect(inr.get("record_currency")).toBe("INR");
-    expect(inr.has("ccy")).toBe(false);
+    expect(inr.get("ccy")).toBe("INR");
+    expect(inr.get("factor_set")).toBe("india");
+    expect(inr.get("model")).toBe("carhart");
     const eur = uploadBody({ file, name: "", grossNet: "", recordCurrency: "EUR", ccy: "EUR", factorSet: "us" });
     expect(eur.get("record_currency")).toBe("EUR");
     expect(eur.get("ccy")).toBe("EUR");
     const mixed = uploadBody({ file, name: "", grossNet: "", recordCurrency: "EUR", ccy: "USD", factorSet: "us" });
     expect(mixed.get("record_currency")).toBe("EUR");
-    expect(mixed.has("ccy")).toBe(false);
+    expect(mixed.get("ccy")).toBe("USD");
+    expect(mixed.get("factor_set")).toBe("us");
   });
 
   it("puts reference_currency in the portfolio body in the euro view only", () => {

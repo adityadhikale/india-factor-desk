@@ -16,6 +16,7 @@ hook never raises for data reasons, never changes a core section and never block
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from factordesk.analytics.macro import (
     run_macro,
 )
 from factordesk.analytics.sample import DegenerateInputError
+from factordesk.data.audit import audit_history, errors_in_window
 from factordesk.data.fred import (
     BRENT_SERIES,
     DOLLAR_SERIES,
@@ -87,6 +89,14 @@ EUR_USD_ROLE = (
     "USD = return of the US dollar measured in euros (euro reference rate, see the currency footer)"
 )
 FUNDS_UNAVAILABLE = "The prices of {funds} could not be fetched."
+SELF_LEG = (
+    "{ticker} is itself a leg of this regression, so its beta to that leg is 1 by construction "
+    "and the other betas say nothing; the section is not computed for it."
+)
+LEG_AUDIT_FAILED = (
+    "The {ticker} price history has errors on days this section uses ({codes}), so it is left "
+    "out and the regression is not computed."
+)
 
 
 def _load_fred_input(
@@ -146,11 +156,43 @@ def _first_date(series: pd.Series) -> date | None:
     return None if finite.empty else pd.Timestamp(finite.index[0]).date()
 
 
-def _levels(bench: WorldBenchmarkInput) -> pd.Series | None:
+def _sample_window(ctx: SectionContext) -> tuple[date, date] | None:
+    dates = pd.DatetimeIndex(ctx.sample.xret.index)
+    return None if len(dates) == 0 else (dates[0].date(), dates[-1].date())
+
+
+def audited_levels(
+    bench: WorldBenchmarkInput, ctx: SectionContext, rejected: dict[str, str]
+) -> pd.Series | None:
+    """The adjusted close of a leg, or None when it is missing or fails the price audit.
+
+    A leg whose history has audit errors on days of the analysis window is left out, never used
+    silently: its ticker and the error codes go into ``rejected``. The audit runs on the
+    unconverted history when the leg was converted (``audit_history``).
+    """
     if bench.history is None:
+        return None
+    audited = bench.audit_history if bench.audit_history is not None else bench.history
+    errors = errors_in_window(audit_history(audited), _sample_window(ctx))
+    if errors:
+        codes = ", ".join(sorted({e.code for e in errors}))
+        rejected[bench.history.ticker] = codes
+        logger.warning("%s left out of a section: price audit errors (%s)", audited.ticker, codes)
         return None
     frame, _ = collapse_duplicate_dates(bench.history.frame)
     return frame["adj_close"].astype("float64")
+
+
+def unavailable_text(missing: list[str], rejected: dict[str, str]) -> str:
+    """Why legs are missing: not fetched, or left out for price audit errors."""
+    fetched = [t for t in missing if t not in rejected]
+    parts: list[str] = []
+    if fetched:
+        parts.append(FUNDS_UNAVAILABLE.format(funds=", ".join(fetched)))
+    for ticker in missing:
+        if ticker in rejected:
+            parts.append(LEG_AUDIT_FAILED.format(ticker=ticker, codes=rejected[ticker]))
+    return " ".join(parts)
 
 
 def _legs(
@@ -205,6 +247,15 @@ def _rows(fit: MacroFit, euro: bool = False, *, india: bool = False) -> list[Mac
     return out
 
 
+def _self_leg(ctx: SectionContext, tickers: Iterable[str]) -> str | None:
+    """The leg ticker that is the subject itself (GOLDBEES.NS on the gold leg), if any."""
+    history = ctx.subject.history
+    if history is None:
+        return None
+    own = history.ticker.upper()
+    return next((t for t in tickers if t.upper() == own), None)
+
+
 def _limiting_leg(legs: list[MacroLeg], first_row: date, subject_start: date) -> str | None:
     """The fund with the latest first date, only when it starts on or after the subject.
 
@@ -226,7 +277,8 @@ def _build_india_macro(ctx: SectionContext) -> MacroSection | None:
         return None
     frequency = ctx.subject.frequency
     base = ctx.sample_info(None)
-    gold = _levels(macro.gold)
+    rejected: dict[str, str] = {}
+    gold = audited_levels(macro.gold, ctx, rejected)
     brent = macro.brent.levels
     fx = macro.inr_usd.levels
     gsec = macro.gsec.levels
@@ -298,8 +350,11 @@ def _build_india_macro(ctx: SectionContext) -> MacroSection | None:
         if series is None
     ]
     if missing:
-        return block("failed", FUNDS_UNAVAILABLE.format(funds=", ".join(missing)))
+        return block("failed", unavailable_text(missing, rejected))
     assert gold is not None and brent is not None
+    own = _self_leg(ctx, [INDIA_GOLD_TICKER])
+    if own is not None:
+        return block("not_applicable", SELF_LEG.format(ticker=own))
     try:
         design, fit = run_india_macro(ctx.sample, ctx.subject.calendar, gold, brent, fx, gsec)
     except TooFewRowsError as exc:
@@ -380,7 +435,11 @@ def build_macro(ctx: SectionContext) -> MacroSection | None:
             }
         )
 
-    levels = {t: _levels(macro.funds[t]) if t in macro.funds else None for t in LEG_TICKERS}
+    rejected: dict[str, str] = {}
+    levels = {
+        t: audited_levels(macro.funds[t], ctx, rejected) if t in macro.funds else None
+        for t in LEG_TICKERS
+    }
     euro: EuroLegs | None = None
     if reference is None:
         dollar = macro.dollar.levels
@@ -405,12 +464,21 @@ def build_macro(ctx: SectionContext) -> MacroSection | None:
     if missing:
         return block(
             "failed",
-            FUNDS_UNAVAILABLE.format(funds=", ".join(missing)),
+            unavailable_text(missing, rejected),
             legs=legs,
             usd_included=usd_on,
             usd_note=usd_note,
         )
     present = {t: lv for t, lv in levels.items() if lv is not None}
+    own = _self_leg(ctx, present)
+    if own is not None:
+        return block(
+            "not_applicable",
+            SELF_LEG.format(ticker=own),
+            legs=legs,
+            usd_included=usd_on,
+            usd_note=usd_note,
+        )
     try:
         design, fit = run_macro(ctx.sample, ctx.subject.calendar, present, dollar, euro)
     except TooFewRowsError as exc:

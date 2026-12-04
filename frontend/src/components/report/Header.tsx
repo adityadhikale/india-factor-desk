@@ -5,7 +5,8 @@ import { isSubjectReport, observations, subjectLine } from "../../report/subject
 import { Icon } from "../shell/icons";
 import { EurChanges } from "./EurChanges";
 import { noticeItems, plural } from "./leadHelpers";
-import { FACTOR_SET_LONG_LABELS } from "../../state/factorSet";
+import { defaultCurrencyForSet } from "../../state/currency";
+import { FACTOR_SET_BENCHMARKS, FACTOR_SET_LONG_LABELS, FACTOR_SET_PILLS } from "../../state/factorSet";
 import type { FactorSet } from "../../state/factorSet";
 import type { ReportPanelProps } from "./types";
 import "./lead.css";
@@ -36,7 +37,17 @@ const CURRENCY_WORDS: Record<string, string> = {
   EUR: "euros",
   INR: "Indian rupees",
 };
-const TYPE_BADGE: Record<string, string> = { ETF: "ETF", EQUITY: "Equity" };
+const TYPE_BADGE: Record<string, string> = { ETF: "ETF", EQUITY: "Equity", MUTUALFUND: "Fund" };
+/** Indian ETF names Yahoo files as equities ("Nippon India ETF Nifty BeES", "...BEES"). */
+const ETF_NAME = /\bETF\b|BEES\b/i;
+
+/** The type badge: Yahoo's quote type, except that an Indian ETF filed as an equity is an ETF; an AMFI fund is a fund. */
+export function typeBadge(report: ReportPanelProps["report"], security: SecurityLike): string | null {
+  if (report.ticker.startsWith("MF:")) return "Fund";
+  const type = security.quote_type?.toUpperCase() ?? null;
+  if (type === "EQUITY" && ETF_NAME.test(security.name ?? "")) return "ETF";
+  return type ? (TYPE_BADGE[type] ?? null) : null;
+}
 
 /** "Listed on NYSE Arca, priced in US dollars"; a missing part is left out, and both missing give null. */
 export function listingLine(security: SecurityLike): string | null {
@@ -94,12 +105,11 @@ export function Header({ report, downloadHref }: HeaderProps) {
   const d = report.data;
   const security = securityOf(report);
   const name = security.name?.trim() || null;
-  const badge = security.quote_type ? (TYPE_BADGE[security.quote_type.toUpperCase()] ?? null) : null;
+  const badge = typeBadge(report, security);
   const listing = subjectLine(report) ?? listingLine(security);
   const warnings = noticeItems(report).length;
   const currency = reportCurrency(report);
   const factorSet = reportFactorSet(report);
-  const europe = factorSet === "europe";
   const nowcast = nowcastLine(report);
   const [eurOpen, setEurOpen] = useState(false);
   const eurButton = useRef<HTMLButtonElement>(null);
@@ -121,8 +131,8 @@ export function Header({ report, downloadHref }: HeaderProps) {
             {badge}
           </span>
         ) : null}
-        {currency === "EUR" ? <span className="ccy-pill">Figures in EUR</span> : null}
-        {europe ? <span className="set-pill">Europe factors</span> : <span className="set-pill plain">US factors</span>}
+        {currency !== defaultCurrencyForSet(factorSet) ? <span className="ccy-pill">Figures in {currency}</span> : null}
+        <span className={factorSet === "us" ? "set-pill plain" : "set-pill"}>{FACTOR_SET_PILLS[factorSet]}</span>
         {currency === "EUR" ? (
           <button ref={eurButton} type="button" className="hd-link" aria-haspopup="dialog" onClick={() => setEurOpen(true)}>
             <Icon name="info" />
@@ -169,17 +179,17 @@ export function Header({ report, downloadHref }: HeaderProps) {
           <dt>Factor set</dt>
           <dd>{FACTOR_SET_LONG_LABELS[factorSet]}</dd>
         </div>
-        {currency === "EUR" ? (
+        {currency !== "USD" ? (
           <div>
             <dt>Currency</dt>
-            <dd>EUR</dd>
+            <dd>{currency}</dd>
           </div>
         ) : null}
         {isSubjectReport(report) ? null : (
           <div>
             <dt>Benchmark</dt>
-            <dd className="tip" title="ACWI ETF, a stand-in for the MSCI ACWI index">
-              ACWI
+            <dd className="tip" title={FACTOR_SET_BENCHMARKS[factorSet].tip}>
+              {FACTOR_SET_BENCHMARKS[factorSet].name}
             </dd>
           </div>
         )}

@@ -1,7 +1,7 @@
 # india-factor-desk
 
 **Fama-French factor analysis for Indian and global stocks, ETFs, mutual funds, fund track records and
-portfolios, running on your own machine.**
+portfolios, on your own machine or on a server you host.**
 
 Type a ticker (for example `RELIANCE.NS`, `NIFTYBEES.NS` or `SPY`) or search for an Indian mutual fund,
 and press **Factor it**. The tool downloads prices and public factor data, runs a factor regression,
@@ -9,17 +9,20 @@ and says in one sentence what the stock, fund or portfolio is exposed to: market
 momentum (and, on the US and European factors, profitability and investment), and whether any alpha
 is left over.
 
-No account and no cloud. It uses free public data and keeps everything local. One free API key (FRED)
-is recommended; see [Configuration](#configuration).
+No account needed. It uses free public data and caches it locally. Run it on your laptop, or host it
+for others with the included Dockerfile (see [Hosting](#hosting)). One free API key (FRED) is
+recommended; see [Configuration](#configuration).
 
 ## What it does
 
 | You want to | You get |
 | --- | --- |
-| Know what a stock or ETF is exposed to | Factor betas with confidence intervals: market, size, value and momentum (India); plus profitability and investment (US, Europe) |
+| Know what a stock or ETF is exposed to | Factor betas with confidence intervals: market, size, value and momentum (India); plus profitability and investment (US, Europe). Each beta is tagged **Significant** (statistically clear) and **Material** (moves the return by at least 1% a year) |
 | Analyse an Indian mutual fund | Search AMFI schemes by name; the fund's NAV history becomes the report subject (`MF:<scheme code>`, Growth plans only) |
+| Check a fund for foreign holdings | **Global exposure** (India sets): the model refitted with the world market (ACWI in INR) added, the world beta and how much of the alpha it explains, with a warning when part of the alpha is foreign-equity exposure |
 | Test a fund manager's alpha | Upload monthly returns and compare alpha under CAPM, FF3 and Carhart (India) or CAPM and the Fama-French 3-, 5- and 6-factor models (US, Europe) |
-| X-ray a portfolio | Build an allocation, backtest it with monthly rebalancing, and attribute return and risk to holdings and factors |
+| Work on monthly data | The **Daily / Monthly** switch fits one total return per complete calendar month on the monthly factor files, for tickers and funds |
+| X-ray a portfolio | Build an allocation from stocks, ETFs and AMFI funds (`MF:` codes), backtest it with monthly rebalancing, and attribute return and risk to holdings and factors. Start from a preset such as **India balanced** |
 | Measure risk | Volatility, Sharpe ratio, max drawdown, VaR and CVaR, with risk attribution by factor |
 | See macro sensitivities | India: gold, Brent, the rupee and the 10-year G-Sec. US: rates, credit, inflation, commodities, the dollar, oil, gas and carbon |
 | Check that exposures are stable | Rolling and Kalman-filter betas that use only past data |
@@ -40,10 +43,18 @@ The tool describes the past. It does not forecast, rank or recommend anything.
 - **Indian securities:** NSE (`.NS`) and BSE (`.BO`) tickers from Yahoo Finance, Indian ETFs
   (`NIFTYBEES.NS`, `JUNIORBEES.NS`, `BANKBEES.NS`, `GOLDBEES.NS`, ...), and AMFI mutual-fund NAVs. The
   price audit uses the NSE trading calendar.
-- **Currencies:** INR, USD and EUR views. Other listing currencies are converted with FRED and ECB rates.
-- **India sections:** in the dashboard, India reports add a world-beta panel against the Nifty 50 and
-  MSCI EM, and an India macro panel. The US-only sections (shrunk betas, energy) are hidden for the
-  India sets.
+- **Currencies:** INR, USD and EUR views. India reports, uploads and portfolios run in INR end to end,
+  and INR cash earns the IIMA 91-day T-bill rate. Other listing currencies are converted with FRED
+  and ECB rates.
+- **India sections:** India reports add a world-beta panel against the Nifty 50 and MSCI EM, a
+  global-exposure panel, and an India macro panel (gold, Brent, the rupee, and the 10-year G-Sec on
+  monthly data). The US-only sections (shrunk betas, energy) are hidden for the India sets.
+- **Asset class library (portfolios):** India lines for large, next-50, mid and small caps, banks,
+  the Nasdaq 100 in INR, gilts, AAA PSU bonds, gold and INR cash, next to the global lines.
+- **Price quality:** split adjustments that Yahoo applies a few sessions early on some Indian ETFs
+  (NIFTYBEES and others) are realigned at download, and the repair is listed in **Data and audit**.
+  Benchmarks, macro series, portfolio holdings and nowcast inputs are audited too; an input with
+  price errors is left out, or the run is refused, with the reason stated.
 
 ### Factor data lag and the India nowcast
 
@@ -57,7 +68,7 @@ fitted on:
 | Factor | Nowcast input | Fit with IIMA (daily correlation, held-out year) |
 | --- | --- | --- |
 | Mkt-RF | Nifty 500 | about 0.97 |
-| SMB | size sort of the NSE Nifty Total Market constituents | about 0.89 (0.93 monthly), low confidence |
+| SMB | 2x3 size/momentum sort of the NSE Nifty Total Market constituents (small minus big, averaged over the momentum terciles) | about 0.89 (0.93 monthly), low confidence |
 | HML | index and ETF return spreads (a proxy) | about 0.66, low confidence |
 | RF | India 3-month interbank rate (FRED) | about 0.99 |
 | Momentum | not nowcast | |
@@ -68,8 +79,9 @@ ends, and each factor's score. Known limits: the stock universe is today's const
 (survivorship bias in the calibration history), market caps use today's share counts, and there is no
 free source of book values, so HML is only a proxy.
 
-The first nowcast build downloads about 750 price histories (a few minutes); later builds reuse the
-price cache. Rebuild it on demand with:
+The first nowcast build downloads about 750 price histories (a few minutes); a report waiting for it
+shows how many prices are in. After that the server rebuilds it in the background once a day while
+serving the previous build, so reports open in seconds. Rebuild it on demand with:
 
 ```bash
 uv run factordesk factors refresh --set india_nowcast
@@ -98,7 +110,8 @@ uv run factordesk report SPY --open
 
 Useful options: `--model ff3|carhart` (India) or `ff5|ff6` (US, Europe), `--ccy INR|USD|EUR`,
 `--start` / `--end`, `--frequency monthly` and `--json`. Run `uv run factordesk report --help` for all
-of them.
+of them. In the dashboard the same choices are the sidebar switches, and the page URL keeps them, so a
+link reproduces the view.
 
 The first run downloads the factor files and price history and caches them in `data/`. The Python
 package and the command are still called `factordesk`.
@@ -115,20 +128,46 @@ and fill in what you need; `.env` is ignored by git, so keys stay on your machin
 | `DATA_DIR` | Optional. Where downloads are cached (default `data/`). |
 | `PRICE_*` | Optional. Pace of multi-ticker Yahoo downloads; the defaults are deliberately gentle. |
 
+## Hosting
+
+The repository includes a `Dockerfile` that builds the dashboard and serves it with the API on one
+port:
+
+```bash
+docker build -t factordesk .
+docker run -d -p 8000:8000 -v factordesk-data:/data --restart unless-stopped factordesk
+```
+
+- The server listens on `$PORT` (default 8000), so hosts such as Render, Railway, Fly.io and Cloud Run
+  work as they are. Put HTTPS in front (the host's, or a reverse proxy such as Caddy).
+- Mount a persistent volume at `/data` for the factor files, price caches and the nowcast, and run
+  one instance.
+- **There is no login:** anyone who can reach the address can use the site. Uploaded track records
+  are processed in memory and portfolios stay in each visitor's browser, so nothing a visitor enters
+  is shown to anyone else.
+- Before opening it to the public, check that the data sources' terms (below) allow it. Heavy traffic
+  can get the server rate-limited by Yahoo for a while.
+
+Without Docker: `uv run factordesk serve --host 0.0.0.0 --port 8000` after `uv run poe setup`. See
+[docs/hosting.md](docs/hosting.md) for details.
+
 ## How it works
 
 1. **Data.** Daily prices from Yahoo Finance; Indian factors from the IIM Ahmedabad data library; US and
    European factors from the Kenneth R. French Data Library; mutual-fund NAVs from AMFI; index
    constituent lists from NSE; exchange and interest rates from FRED, the ECB and the Swiss National
    Bank. All cached locally.
-2. **Audit.** Splits and distributions are checked against the exchange's trading calendar, and a
-   quality gate flags prices that are out of step with the factor data.
+2. **Audit.** Splits and distributions are checked against the exchange's trading calendar, mis-dated
+   split adjustments are realigned and reported, every input (benchmarks, macro legs, holdings) is
+   audited, and a quality gate flags prices that are out of step with the factor data. Figures from a
+   price history with audit errors are not shown.
 3. **Analysis.** Ordinary least squares on the factor set's factors, with Newey-West errors and a
    Benjamini-Hochberg correction; then attribution, rolling and Kalman betas and tail risk.
 4. **Report.** One typed report feeds both the dashboard and the offline HTML file.
 
-The server listens on `127.0.0.1` only. Uploaded track records stay in memory and portfolios are saved
-in your browser. The only network traffic is the download of public prices, factors, NAVs and rates.
+By default the server listens on `127.0.0.1` only (see [Hosting](#hosting) to open it up). Uploaded
+track records stay in memory and portfolios are saved in the browser. The only outgoing network
+traffic is the download of public prices, factors, NAVs and rates.
 
 ## Development
 

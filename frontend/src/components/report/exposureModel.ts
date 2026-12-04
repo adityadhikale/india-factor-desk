@@ -1,6 +1,6 @@
 /** Pure values for the factor exposures panel (design D5), ported from `_exposures_panel` in render_html.py. */
 import type { AverageBetaPanel, FactorReport, FactorStat } from "../../api/types";
-import { num, pval, signed, tstat } from "../../format";
+import { num, pct, pval, signed, tstat } from "../../format";
 import { position } from "../charts/BarCell";
 
 export interface NiceDomain {
@@ -97,6 +97,10 @@ export interface ExposureRow {
   tText: string;
   significantText: "Yes" | "No";
   averageText: string;
+  /** |beta| x the factor's annual volatility is at least 1% a year (null: not computed). */
+  material: boolean | null;
+  /** Tooltip of the Material cue: the yearly size of the exposure. */
+  materialTitle: string | null;
 }
 
 export interface ExposureModel {
@@ -128,6 +132,17 @@ function sgn(x: number | null): string {
   return x === null ? "n/a" : signed(x);
 }
 
+/** "A typical year's move in HML gives about 1.6% (|beta| x factor volatility)", or null. */
+export function materialTitle(stat: FactorStat): string | null {
+  const size = finite(stat.exposure_annual);
+  const vol = finite(stat.factor_vol_annual);
+  if (size === null || vol === null) return null;
+  return (
+    `Material: a typical year's move in ${stat.name} (volatility ${pct(vol, 1, false)}) moves the return by about ` +
+    `${pct(size, 1, false)} through this beta, at least 1% a year. Significance is a separate question.`
+  );
+}
+
 function row(stat: FactorStat, average: number | null): ExposureRow {
   const beta = finite(stat.beta);
   const low = finite(stat.ci_low);
@@ -151,6 +166,8 @@ function row(stat: FactorStat, average: number | null): ExposureRow {
     tText: z === null ? "–" : tstat(z),
     significantText: faded ? "No" : "Yes",
     averageText: average === null ? "–" : signed(average),
+    material: stat.material ?? null,
+    materialTitle: materialTitle(stat),
   };
 }
 

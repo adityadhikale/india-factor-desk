@@ -1,5 +1,9 @@
 """Adjusted-close audit (methodology M1.4): reports data problems, never fixes or drops anything.
 
+The one repair in the price layer, the realignment of a split adjustment applied a few sessions
+early (``prices.realign_misdated_splits``), happens at ingestion; the audit reports every date it
+touched (``split_realigned``) and flags the pattern as an error where it is still present.
+
 Operates on the canonical frame produced by ``factordesk.data.prices`` (DatetimeIndex "date";
 columns close, adj_close, dividends, splits, optional capital_gains and volume). The input is
 never mutated; all work happens on copies.
@@ -24,7 +28,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from factordesk.data.prices import is_indian_ticker
+from factordesk.data.prices import PriceHistory, find_misdated_splits, is_indian_ticker
 
 Severity = Literal["info", "warn", "error"]
 
@@ -546,6 +550,33 @@ def _check_stale(work: pd.DataFrame) -> list[AuditFinding]:
     ]
 
 
+def _check_misdated_splits(frame: pd.DataFrame, realigned: Sequence[date]) -> list[AuditFinding]:
+    """A5c: a split adjustment applied a few sessions early (still present, or realigned)."""
+    findings: list[AuditFinding] = []
+    if realigned:
+        findings.append(
+            AuditFinding(
+                "split_realigned",
+                "info",
+                f"{len(realigned)} split adjustment(s) applied by the source a few sessions "
+                "early were realigned at ingestion (the false fall and rise were removed)",
+                tuple(sorted(realigned)),
+            )
+        )
+    present = find_misdated_splits(frame)
+    if present:
+        findings.append(
+            AuditFinding(
+                "misdated_split_adjustment",
+                "error",
+                f"{len(present)} split date(s) where the adjusted price fell by the split ratio "
+                "and rose back by it a few rows later: returns across them are wrong",
+                tuple(sorted(pd.Timestamp(frame.index[m.start]).date() for m in present)),
+            )
+        )
+    return findings
+
+
 def _check_splits(r: _Ratios) -> list[AuditFinding]:
     """A5 (recorded split, Close not adjusted) and A5b (extreme move that looks like a split)."""
     findings: list[AuditFinding] = []
@@ -594,13 +625,16 @@ def audit_prices(
     frame: pd.DataFrame,
     *,
     duplicate_dates: Sequence[date] = (),
+    realigned_splits: Sequence[date] = (),
     calendar: TradingCalendar = "default",
 ) -> AuditReport:
     """Audit a canonical price frame (M1.4). Findings only: nothing is repaired or dropped.
 
     ``duplicate_dates`` are dates the price source delivered more than once and that ingestion
     collapsed to their first bar (``PriceHistory.duplicate_dates``); they are reported as A1
-    errors together with any duplicates still present in ``frame``.
+    errors together with any duplicates still present in ``frame``. ``realigned_splits`` are
+    the split dates the price layer realigned (``PriceHistory.realigned_splits``), reported as
+    info (A5c).
     """
     findings: list[AuditFinding] = []
     n_obs = len(frame)
@@ -627,6 +661,7 @@ def audit_prices(
     findings += _check_stale(work)  # A3
     findings += _check_large_returns(ratios)  # A4
     findings += _check_splits(ratios)  # A5, A5b
+    findings += _check_misdated_splits(work, realigned_splits)  # A5c
     findings += _check_distributions(ratios)  # A6, A7, A8, summary
 
     return AuditReport(
@@ -725,4 +760,35 @@ def audit_levels(levels: pd.Series, frequency: LevelFrequency) -> AuditReport:
         first_date=pd.Timestamp(work.index[0]).date(),
         last_date=pd.Timestamp(work.index[-1]).date(),
         ok=not any(f.severity == "error" for f in findings),
+    )
+
+
+def touches_window(finding: AuditFinding, used: tuple[date, date] | None) -> bool:
+    """True when an audit error can change a return dated inside ``used`` (first, last).
+
+    An error with no date cannot be placed, so it counts. A calendar-year drift is stamped on the
+    last row of its year and spoils that whole year.
+    """
+    if not finding.dates:
+        return True
+    if used is None:
+        return False
+    first, last = used
+    if finding.code == "calendar_year_drift":
+        return any(first.year <= d.year <= last.year for d in finding.dates)
+    return any(first <= d <= last for d in finding.dates)
+
+
+def errors_in_window(report: AuditReport, used: tuple[date, date] | None) -> list[AuditFinding]:
+    """The error findings of ``report`` that touch the window ``used`` (``touches_window``)."""
+    return [f for f in report.findings if f.severity == "error" and touches_window(f, used)]
+
+
+def audit_history(history: PriceHistory) -> AuditReport:
+    """Audit a ``PriceHistory`` with its ingestion notes and its ticker's trading calendar."""
+    return audit_prices(
+        history.frame,
+        duplicate_dates=history.duplicate_dates,
+        realigned_splits=history.realigned_splits,
+        calendar=calendar_for_ticker(history.ticker),
     )

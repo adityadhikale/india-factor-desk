@@ -139,14 +139,21 @@ function TreeRow({ line, open, onToggle, color, noRisk }: TreeRowProps) {
   );
 }
 
-/** What a cash row holds: in the euro view the unallocated weight is euro cash and USD cash is apart. */
-function cashNote(row: HoldingRow, eurCash: boolean): string {
-  if (row.id === "usd_cash") return "USD cash instruments, converted to euros";
-  if (row.id === "cash" && eurCash) return "Any unallocated weight, held as euro cash";
-  return "USD cash instruments and any unallocated weight";
+const MONEY_NAMES: Record<string, string> = { USD: "US dollars", EUR: "euros", INR: "rupees" };
+
+/**
+ * What a cash row holds. The unallocated weight is cash in the reference currency `ref`, with the
+ * cash line of that currency (USD or INR) when there is one; cash of another currency is apart.
+ */
+function cashNote(row: HoldingRow, ref: string): string {
+  const into = MONEY_NAMES[ref] ?? ref;
+  if (row.id === "usd_cash") return `USD cash instruments, converted to ${into}`;
+  if (row.id === "inr_cash") return `INR cash instruments, converted to ${into}`;
+  if (ref === "EUR") return "Any unallocated weight, held as euro cash";
+  return `${ref} cash instruments and any unallocated weight`;
 }
 
-function PlainRow({ row, noRisk, eurCash }: { row: HoldingRow; noRisk: boolean; eurCash: boolean }) {
+function PlainRow({ row, noRisk, refCash }: { row: HoldingRow; noRisk: boolean; refCash: string }) {
   const cash = row.kind === "cash";
   const color = assetClassColor("Cash");
   return (
@@ -160,7 +167,7 @@ function PlainRow({ row, noRisk, eurCash }: { row: HoldingRow; noRisk: boolean; 
         <div className="txt">
           <span className="nm">{row.label}</span>
           <span className="sb">
-            {cash ? cashNote(row, eurCash) : "Trading cost of the rebalances"}
+            {cash ? cashNote(row, refCash) : "Trading cost of the rebalances"}
           </span>
         </div>
       </div>
@@ -169,7 +176,7 @@ function PlainRow({ row, noRisk, eurCash }: { row: HoldingRow; noRisk: boolean; 
   );
 }
 
-function Loaded({ section, eurCash }: { section: HoldingsSection; eurCash: boolean }) {
+function Loaded({ section, refCash }: { section: HoldingsSection; refCash: string }) {
   const roots = buildTree(section.rows);
   const { classes, plain: allPlain } = tops(roots);
   // A cash row with no weight and no return is filler: hidden here, and it adds nothing to the totals.
@@ -235,7 +242,7 @@ function Loaded({ section, eurCash }: { section: HoldingsSection; eurCash: boole
           />
         ))}
         {plain.map((node) => (
-          <PlainRow key={node.row.id} row={node.row} noRisk={noRisk} eurCash={eurCash} />
+          <PlainRow key={node.row.id} row={node.row} noRisk={noRisk} refCash={refCash} />
         ))}
         <div role="row" className="t-row total">
           <div role="rowheader" className="label">
@@ -272,5 +279,5 @@ function Loaded({ section, eurCash }: { section: HoldingsSection; eurCash: boole
 export function HoldingsPanel({ report }: ReportPanelProps) {
   const s = report.holdings;
   if (s == null) return null;
-  return <Loaded section={s} eurCash={report.portfolio_backtest?.unallocated_currency === "EUR"} />;
+  return <Loaded section={s} refCash={report.portfolio_backtest?.unallocated_currency ?? "USD"} />;
 }

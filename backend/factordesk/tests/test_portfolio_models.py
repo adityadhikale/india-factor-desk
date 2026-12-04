@@ -157,6 +157,8 @@ EXPECTED_ORDER = [
             "Emerging Market Bonds",
             "Inflation Linked Bonds",
             "Inflation Linked Bonds (TIPS)",
+            "Indian Government Bonds (Gilt)",
+            "Indian Corporate Bonds (AAA PSU)",
         ],
     ),
     (
@@ -176,6 +178,8 @@ EXPECTED_ORDER = [
             "Equity Thematic",
             "Equity India - Large Cap",
             "Equity India - Next 50",
+            "Equity India - Mid Cap",
+            "Equity India - Small Cap",
             "Equity India - Banking",
             "Equity India - US Nasdaq 100 (INR)",
         ],
@@ -211,9 +215,9 @@ EXPECTED_ORDER = [
 ]
 
 
-def test_library_has_50_lines_in_the_given_order() -> None:
+def test_library_has_54_lines_in_the_given_order() -> None:
     lines = load_library().lines
-    assert len(lines) == 50
+    assert len(lines) == 54
     expected = [(ac, sub) for ac, subs in EXPECTED_ORDER for sub in subs]
     assert [(line.asset_class, line.sub_asset_class) for line in lines] == expected
 
@@ -249,6 +253,10 @@ def test_library_proxy_rules() -> None:
         "cash_inr",
         "eq_india_large",
         "eq_india_next50",
+        "eq_india_mid",
+        "eq_india_small",
+        "fi_india_gilt",
+        "fi_india_corp",
         "eq_india_bank",
         "eq_india_nasdaq",
         "com_gold_inr",
@@ -278,6 +286,6 @@ def test_library_route_returns_the_library(tmp_path: Path) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["version"] == 1
-    assert len(body["lines"]) == 50
+    assert len(body["lines"]) == 54
     assert body["lines"][0]["id"] == "cash_eur"
     assert body == json.loads(load_library().model_dump_json())

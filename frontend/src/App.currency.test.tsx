@@ -160,11 +160,11 @@ describe("track record", () => {
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatch(/name="record_currency"\r\n\r\nEUR\r\n/);
     expect(bodies[0]).toMatch(/name="ccy"\r\n\r\nEUR\r\n/);
-    // Switching back to INR reruns the same record without ccy.
+    // Switching back to INR reruns the same record with ccy=INR said outright (the API default is USD).
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Currency" })).getByRole("radio", { name: "INR" }));
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toMatch(/name="record_currency"\r\n\r\nEUR\r\n/);
-    expect(bodies[1]).not.toMatch(/name="ccy"/);
+    expect(bodies[1]).toMatch(/name="ccy"\r\n\r\nINR\r\n/);
   });
 });
 

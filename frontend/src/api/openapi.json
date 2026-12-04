@@ -425,11 +425,25 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
+          },
+          {
+            "name": "frequency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "daily",
+                "monthly"
+              ],
+              "type": "string",
+              "default": "daily",
+              "title": "Frequency"
+            }
           }
         ],
         "responses": {
@@ -471,7 +485,7 @@
     "/api/report/portfolio/stream": {
       "post": {
         "summary": "Stream Portfolio Report",
-        "description": "Progress and result of ``POST /api/report/portfolio``, as server-sent events.\n\nThe factor set is the tree's ``factor_set`` field, as for the plain endpoint.",
+        "description": "Progress and result of ``POST /api/report/portfolio``, as server-sent events.\n\nThe factor set is the tree's ``factor_set`` field, as for the plain endpoint; no model means\nthe set's default model.",
         "operationId": "stream_portfolio_report_api_report_portfolio_stream_post",
         "parameters": [
           {
@@ -541,18 +555,23 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "ff3",
-                "ff5",
-                "ff6",
-                "carhart"
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string",
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-              "default": "ff6",
               "title": "Model"
-            },
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+            }
           }
         ],
         "requestBody": {
@@ -604,7 +623,7 @@
     "/api/report/upload/stream": {
       "post": {
         "summary": "Stream Upload Report",
-        "description": "Progress and result of ``POST /api/report/upload``, as server-sent events.\n\nAn upload has no price download, so its steps start at the factor data; ``fx`` is a step\nwhen the record or the report is in euros.",
+        "description": "Progress and result of ``POST /api/report/upload``, as server-sent events.\n\nAn upload has no price download, so its steps start at the factor data; ``fx`` is a step\nwhen the record or the report is not in US dollars. Defaults are those of the factor set,\nas for the plain endpoint.",
         "operationId": "stream_upload_report_api_report_upload_stream_post",
         "requestBody": {
           "content": {
@@ -744,7 +763,7 @@
     "/api/report/portfolio": {
       "post": {
         "summary": "Portfolio Report",
-        "description": "The factor report of a backtested portfolio tree (kept in memory, never stored).\n\nThe tree is flattened to its instruments with a weight above 0. Prices come from Yahoo\n(adjusted close), the weights drift and reset to target at each month-end, and the net daily\nreturns go through the same factor analysis as a ticker. The unallocated weight is held in\nUSD cash, which earns the risk-free rate. Only instruments with a weight above 0 limit the\nwindow. The model defaults to ff6; a range or dates cut the analysis sample.",
+        "description": "The factor report of a backtested portfolio tree (kept in memory, never stored).\n\nThe tree is flattened to its instruments with a weight above 0. Prices come from Yahoo\n(adjusted close), the weights drift and reset to target at each month-end, and the net daily\nreturns go through the same factor analysis as a ticker. The unallocated weight is held in\nUSD cash, which earns the risk-free rate. Only instruments with a weight above 0 limit the\nwindow. The model defaults to ff6 for US and Europe and to the set's default for India\n(carhart; ff3 for the nowcast); a range or dates cut the analysis sample.",
         "operationId": "portfolio_report_api_report_portfolio_post",
         "parameters": [
           {
@@ -814,18 +833,23 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "ff3",
-                "ff5",
-                "ff6",
-                "carhart"
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string",
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-              "default": "ff6",
               "title": "Model"
-            },
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+            }
           }
         ],
         "requestBody": {
@@ -905,7 +929,7 @@
     "/api/report/{ticker}/ranges": {
       "get": {
         "summary": "Get Ranges",
-        "description": "Availability of every range preset for this ticker, with the reason when one is short.\n\n``ccy=EUR`` counts the days of the EUR report: a rate series that starts after the prices\nleaves fewer days. 503 when the exchange rates cannot be reached (USD does not need them).\nThe presets follow the dates of the chosen factor set (the Europe files start in 1990).",
+        "description": "Availability of every range preset for this ticker, with the reason when one is short.\n\nA ``ccy`` other than USD counts the days of that currency's report: a rate series that\nstarts after the prices leaves fewer days. 503 when the exchange rates cannot be reached.\nThe presets follow the dates of the chosen factor set (the Europe files start in 1990).",
         "operationId": "get_ranges_api_report__ticker__ranges_get",
         "parameters": [
           {
@@ -930,7 +954,7 @@
                     "INR"
                   ],
                   "type": "string",
-                  "description": "Reference currency of every figure: USD (default) or EUR."
+                  "description": "Reference currency of every figure: USD, EUR or INR; default: the factor set's currency."
                 },
                 {
                   "type": "null"
@@ -951,11 +975,11 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
           }
         ],
         "responses": {
@@ -1035,7 +1059,7 @@
     "/api/report/{ticker}": {
       "get": {
         "summary": "Get Report",
-        "description": "The factor report for a range preset or custom dates (neither: Full history).\n\n``ccy=EUR`` shows it in euros: returns converted with the exchange rate, cash at the euro\nrate, factors converted. The report then carries a ``currency`` block. 503 when the\nexchange rates or the euro rate cannot be reached (the USD view does not need them).\n``factor_set=europe`` uses the Developed Europe factors in place of the US ones; the report\nthen carries a ``factor_set`` field.",
+        "description": "The factor report for a range preset or custom dates (neither: Full history).\n\nA ``ccy`` other than USD shows it in that currency: returns converted with the exchange\nrate, cash at that currency's rate, factors converted when they are not already in it. The\nreport then carries a ``currency`` block. 503 when the exchange rates or the cash rate cannot\nbe reached. ``factor_set`` picks the factors (US, Developed Europe, IIMA India or its\nnowcast); a non-US set is named in the report's ``factor_set`` field.",
         "operationId": "get_report_api_report__ticker__get",
         "parameters": [
           {
@@ -1123,7 +1147,7 @@
                     "carhart"
                   ],
                   "type": "string",
-                  "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
                 },
                 {
                   "type": "null"
@@ -1145,7 +1169,7 @@
                     "INR"
                   ],
                   "type": "string",
-                  "description": "Reference currency of every figure: USD (default) or EUR."
+                  "description": "Reference currency of every figure: USD, EUR or INR; default: the factor set's currency."
                 },
                 {
                   "type": "null"
@@ -1166,11 +1190,27 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
+          },
+          {
+            "name": "frequency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "daily",
+                "monthly"
+              ],
+              "type": "string",
+              "description": "daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files.",
+              "default": "daily",
+              "title": "Frequency"
+            },
+            "description": "daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files."
           }
         ],
         "responses": {
@@ -1250,7 +1290,7 @@
     "/api/report/{ticker}/html": {
       "get": {
         "summary": "Get Report Html",
-        "description": "The offline HTML report for the same ticker and range, as a file download.",
+        "description": "The offline HTML report for the same ticker, range, currency and factor set as the\ndashboard view, as a file download.",
         "operationId": "get_report_html_api_report__ticker__html_get",
         "parameters": [
           {
@@ -1338,13 +1378,35 @@
                     "carhart"
                   ],
                   "type": "string",
-                  "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum)."
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
                 },
                 {
                   "type": "null"
                 }
               ],
               "title": "Model"
+            }
+          },
+          {
+            "name": "ccy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "INR"
+                  ],
+                  "type": "string",
+                  "description": "Reference currency of every figure: USD, EUR or INR; default: the factor set's currency."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ccy"
             }
           },
           {
@@ -1359,11 +1421,27 @@
                 "india_nowcast"
               ],
               "type": "string",
-              "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars).",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
               "default": "us",
               "title": "Factor Set"
             },
-            "description": "Regional Fama-French factor set: us (default) or europe (Developed Europe, published in US dollars)."
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
+          },
+          {
+            "name": "frequency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "daily",
+                "monthly"
+              ],
+              "type": "string",
+              "description": "daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files.",
+              "default": "daily",
+              "title": "Frequency"
+            },
+            "description": "daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files."
           }
         ],
         "responses": {
@@ -2299,38 +2377,56 @@
             "description": "gross or net of fees; empty when unknown."
           },
           "model": {
-            "type": "string",
-            "enum": [
-              "ff3",
-              "ff5",
-              "ff6",
-              "carhart"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ff3",
+                  "ff5",
+                  "ff6",
+                  "carhart"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Model",
-            "description": "Factor model: ff5 (default) or ff6 (FF5 plus momentum).",
-            "default": "ff5"
+            "description": "Factor model; default: the factor set's default model."
           },
           "record_currency": {
-            "type": "string",
-            "enum": [
-              "USD",
-              "EUR",
-              "INR"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "INR"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Record Currency",
-            "description": "Currency of the record itself: USD (default) or EUR.",
-            "default": "USD"
+            "description": "Currency of the record itself; default: the factor set's currency."
           },
           "ccy": {
-            "type": "string",
-            "enum": [
-              "USD",
-              "EUR",
-              "INR"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "INR"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Ccy",
-            "description": "Reference currency of the report: USD or EUR.",
-            "default": "USD"
+            "description": "Reference currency of the report; default: the factor set's currency."
           },
           "factor_set": {
             "type": "string",
@@ -2341,7 +2437,7 @@
               "india_nowcast"
             ],
             "title": "Factor Set",
-            "description": "Regional Fama-French factor set: us (default) or europe.",
+            "description": "Regional factor set: us (default), europe, india or india_nowcast.",
             "default": "us"
           }
         },
@@ -3643,6 +3739,17 @@
             ],
             "description": "Alpha under CAPM, FF3, FF5 and FF6 on the same rows, not ranked; absent (not null) when not computed."
           },
+          "global_exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlobalExposure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "India factor sets: the report's model plus the world market (ACWI), with the alpha without and with it; absent (not null) when not computed."
+          },
           "portfolio_backtest": {
             "anyOf": [
               {
@@ -3835,6 +3942,42 @@
             ],
             "title": "Interpretation",
             "description": "Plain-English reading; generated only for reliable betas."
+          },
+          "factor_vol_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Vol Annual",
+            "description": "Volatility of the factor on the regression rows, sqrt(P) x sd (decimal a year). None where not computed."
+          },
+          "exposure_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exposure Annual",
+            "description": "|beta| x factor_vol_annual: the yearly return a typical factor move gives (decimal). None where not computed."
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material",
+            "description": "True when exposure_annual is at least 1% a year. Independent of the tag: a beta can be significant and small, or large and noisy. None where not computed."
           }
         },
         "additionalProperties": false,
@@ -3849,7 +3992,10 @@
           "ci_low",
           "ci_high",
           "tag",
-          "interpretation"
+          "interpretation",
+          "factor_vol_annual",
+          "exposure_annual",
+          "material"
         ],
         "title": "FactorStat",
         "description": "Full-sample OLS coefficient for one factor. ``beta`` is a unitless sensitivity."
@@ -3981,6 +4127,233 @@
         "title": "GasRobustness",
         "description": "The gas sensitivity of the same model fitted without the largest gas moves."
       },
+      "GlobalExposure": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "insufficient_data",
+              "not_applicable",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable reason when status is not 'ok'."
+          },
+          "sample": {
+            "$ref": "#/components/schemas/SampleInfo"
+          },
+          "proxy": {
+            "type": "string",
+            "const": "ACWI",
+            "title": "Proxy",
+            "description": "Yahoo ticker of the world proxy."
+          },
+          "n_days": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Days",
+            "description": "Rows both fits use."
+          },
+          "lagged": {
+            "type": "boolean",
+            "title": "Lagged",
+            "description": "True when the world factor also enters with the previous row's return (daily data: ACWI closes after the NSE)."
+          },
+          "hac_lags": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hac Lags",
+            "description": "Newey-West lags of both fits; null when not run."
+          },
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta",
+            "description": "World beta (sum of same-day and next-day betas when lagged)."
+          },
+          "beta_se": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta Se",
+            "description": "Newey-West standard error of ``beta``."
+          },
+          "beta_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta T",
+            "description": "beta / beta_se; null when the error is 0."
+          },
+          "beta_same_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta Same Day",
+            "description": "Beta on the same row's world return."
+          },
+          "beta_next_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta Next Day",
+            "description": "Beta on the previous row's world return; null when not lagged."
+          },
+          "alpha_without_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha Without Annual",
+            "description": "Alpha of the model alone, a year."
+          },
+          "alpha_without_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha Without T",
+            "description": "HAC t of that alpha."
+          },
+          "alpha_with_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha With Annual",
+            "description": "Alpha with the world factor, a year."
+          },
+          "alpha_with_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha With T",
+            "description": "HAC t of that alpha."
+          },
+          "r2_without": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2 Without",
+            "description": "R² of the model alone."
+          },
+          "r2_with": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2 With",
+            "description": "R² with the world factor."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "Set when a clear world beta takes at least 1 point a year out of alpha."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "sample",
+          "proxy",
+          "n_days",
+          "lagged",
+          "hac_lags",
+          "beta",
+          "beta_se",
+          "beta_t",
+          "beta_same_day",
+          "beta_next_day",
+          "alpha_without_annual",
+          "alpha_without_t",
+          "alpha_with_annual",
+          "alpha_with_t",
+          "r2_without",
+          "r2_with",
+          "warning"
+        ],
+        "title": "GlobalExposure",
+        "description": "World beta and the alpha with and without it, on the same rows."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4052,7 +4425,7 @@
               }
             ],
             "title": "Ticker",
-            "description": "Yahoo ticker of a holding; None for every other row."
+            "description": "Yahoo ticker of a holding, or MF:<scheme code> for an AMFI fund; None for every other row."
           },
           "depth": {
             "type": "integer",
@@ -6124,20 +6497,23 @@
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Unallocated Weight",
-            "description": "Weight left over by the targets; held in USD cash, or as euro cash when unallocated_currency says so."
+            "description": "Weight left over by the targets; held in USD cash, or in the cash of the currency unallocated_currency names."
           },
           "unallocated_currency": {
             "anyOf": [
               {
                 "type": "string",
-                "const": "EUR"
+                "enum": [
+                  "EUR",
+                  "INR"
+                ]
               },
               {
                 "type": "null"
               }
             ],
             "title": "Unallocated Currency",
-            "description": "EUR when the unallocated weight is held as euro cash (the EUR view); absent (not null) in the USD view, where it is held in USD cash."
+            "description": "EUR or INR when the unallocated weight is held as that currency's cash (the EUR or INR view); absent (not null) in the USD view, where it is held in USD cash."
           },
           "survivorship_note": {
             "type": "string",
@@ -6377,6 +6753,18 @@
             "minimum": 1.0,
             "title": "Total",
             "description": "Number of steps in this run."
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "How far a long step has come (the nowcast's first build), shown under it; None on an ordinary step event. A detail event repeats the step it belongs to."
           }
         },
         "additionalProperties": false,
@@ -6385,7 +6773,8 @@
           "step",
           "label",
           "index",
-          "total"
+          "total",
+          "detail"
         ],
         "title": "ProgressStep",
         "description": "Data of an ``event: step`` of a ``.../stream`` endpoint: a step the run has reached."

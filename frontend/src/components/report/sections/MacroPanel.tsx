@@ -11,7 +11,12 @@ import "./MacroPanel.css";
 export const TITLE = "Macro sensitivities";
 export const QUESTION = "How has the return moved with rates, credit, commodities, inflation and the dollar?";
 /** One line above the table; the method detail is in "How this is computed". */
-export const INTRO = "A separate regression on six macro factors. Betas are raw: the factors overlap.";
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight"];
+/** The intro, counting the macro factors actually in the fit (India has its own set). */
+export function macroIntro(factors: number): string {
+  return `A separate regression on ${NUMBER_WORDS[factors] ?? String(factors)} macro ${factors === 1 ? "factor" : "factors"}. Betas are raw: the factors overlap.`;
+}
+export const INTRO = macroIntro(6);
 /** Two-sided 95% normal quantile, for the whisker beta ± 1.96 · SE. */
 const Z95 = 1.96;
 /** A variance inflation factor above this gets a badge (the same bar as the warning of the main regression). */
@@ -207,7 +212,7 @@ export function MacroPanel({ report }: ReportPanelProps) {
       title={TITLE}
       question={QUESTION}
       aside={start && end ? `${dateShort(start)} to ${dateShort(end)}` : undefined}
-      reading={s.usd_included ? INTRO : `${INTRO} ${s.usd_note ?? "dollar index unavailable"}.`}
+      reading={s.usd_included ? macroIntro(s.rows.length) : `${macroIntro(s.rows.length)} ${s.usd_note ?? "dollar index unavailable"}.`}
       footnote={s.model_note}
       how={how(s, rows)}
     >

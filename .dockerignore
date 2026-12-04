@@ -1,0 +1,18 @@
+# Keep the build context small and free of local data and secrets.
+.git
+.venv
+.env
+.claude
+data
+logs
+node_modules
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+frontend/shots
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+*.parquet
+docs

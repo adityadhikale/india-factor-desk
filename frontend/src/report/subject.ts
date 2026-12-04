@@ -45,6 +45,7 @@ const FEES: Record<string, string> = { gross: "before fees", net: "after fees" }
 export function subjectLine(report: FactorReport): string | null {
   const s = report.subject;
   if (s == null || s.kind === "ticker") return null;
+  if (s.kind === "fund") return `AMFI fund, daily NAV${s.currency === "INR" ? " in Indian rupees" : ""}`;
   const parts = [s.kind === "upload" ? "Uploaded track record" : "Portfolio"];
   if (s.gross_net) parts.push(`returns ${FEES[s.gross_net] ?? s.gross_net}`);
   if (s.currency === "USD") parts.push("in US dollars");

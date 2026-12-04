@@ -159,7 +159,20 @@ class CurrencyContext:
             raise unavailable(self._rate.notice or "no source answered")
         self.note(self._rate.notice)
         self.rate_credit = self._rate.credit or self.rate_credit
-        return self._rate.rate.reindex(dates[1:]).astype("float64")
+        # Compounded over each interval: a day missing from ``dates`` keeps its interest.
+        return rates.compounded_returns(self._rate.rate.astype("float64"), dates)
+
+    def inr_cash(self, dates: pd.DatetimeIndex) -> pd.Series:
+        """INR cash return (the IIMA risk-free rate, compounded) over each interval of
+        ``dates``, in rupees, indexed by ``dates[1:]``: the INR Cash line outside the INR view."""
+        sources = self._need()
+        if sources.inr_rate is None:
+            raise unavailable("this server has no INR cash-rate source")
+        result = sources.inr_rate()
+        if result.rate is None:
+            raise unavailable(result.notice or "no source answered")
+        self.note(result.notice)
+        return rates.compounded_returns(result.rate.astype("float64"), dates)
 
     def chf_ready(self) -> bool:
         """True when the CHF Cash line can earn SARON in this view: the rate loaded and the

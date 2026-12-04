@@ -45,6 +45,7 @@ from factordesk.data.french import FACTOR_SETS, FactorSet
 from factordesk.section_hooks import alpha_strip as alpha_strip_hook
 from factordesk.section_hooks import energy as energy_hook
 from factordesk.section_hooks import fragility as fragility_hook
+from factordesk.section_hooks import global_exposure as global_exposure_hook
 from factordesk.section_hooks import holdings as holdings_hook
 from factordesk.section_hooks import kalman as kalman_hook
 from factordesk.section_hooks import lead_lag as lead_lag_hook
@@ -106,6 +107,7 @@ ALL_MODELS: frozenset[FactorModel] = frozenset(FACTOR_MODELS)
 BASE_MODELS: frozenset[FactorModel] = frozenset({"ff3", "ff5"})
 ALL_SETS: frozenset[FactorSet] = frozenset(FACTOR_SETS)
 US_CAPABLE_SETS: frozenset[FactorSet] = frozenset({"us", "europe"})
+INDIA_SETS: frozenset[FactorSet] = frozenset({"india", "india_nowcast"})
 
 HOOKS: tuple[HookSpec, ...] = (
     HookSpec(
@@ -167,6 +169,14 @@ HOOKS: tuple[HookSpec, ...] = (
         ALL_SOURCES,
         ALL_FREQUENCIES,
         ALL_MODELS,
+    ),
+    HookSpec(
+        "global_exposure",
+        lambda ctx: global_exposure_hook.build_global_exposure(ctx),
+        ALL_SOURCES,
+        ALL_FREQUENCIES,
+        ALL_MODELS,
+        INDIA_SETS,
     ),
     HookSpec(
         "portfolio_backtest",

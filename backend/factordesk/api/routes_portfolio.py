@@ -39,7 +39,7 @@ async def portfolio_report(
     preset: Preset = None,
     start: Start = None,
     end: End = None,
-    model: Model = "ff6",
+    model: Model | None = None,
 ) -> FactorReport:
     """The factor report of a backtested portfolio tree (kept in memory, never stored).
 
@@ -47,6 +47,7 @@ async def portfolio_report(
     (adjusted close), the weights drift and reset to target at each month-end, and the net daily
     returns go through the same factor analysis as a ticker. The unallocated weight is held in
     USD cash, which earns the risk-free rate. Only instruments with a weight above 0 limit the
-    window. The model defaults to ff6; a range or dates cut the analysis sample.
+    window. The model defaults to ff6 for US and Europe and to the set's default for India
+    (carhart; ff3 for the nowcast); a range or dates cut the analysis sample.
     """
     return await service.portfolio_report(tree, preset, start, end, model)

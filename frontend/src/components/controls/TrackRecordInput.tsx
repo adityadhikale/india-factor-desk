@@ -1,8 +1,10 @@
 import { useId, useState } from "react";
 import type { DragEvent } from "react";
 import type { GrossNet, UploadInput } from "../../api/queries";
-import { CURRENCIES } from "../../state/currency";
+import { CURRENCIES, defaultCurrencyForSet } from "../../state/currency";
 import type { Currency } from "../../state/currency";
+import { DEFAULT_FACTOR_SET } from "../../state/factorSet";
+import type { FactorSet } from "../../state/factorSet";
 import { RunButton } from "./RunButton";
 
 export interface TrackRecordInputProps {
@@ -11,6 +13,8 @@ export interface TrackRecordInputProps {
   /** Fill of the busy button's line, 0 to 1. */
   progress?: number;
   onRun: (input: UploadInput) => void;
+  /** The factor set on screen: the record's currency starts at its currency (INR for India). */
+  factorSet?: FactorSet;
 }
 
 const FEES: readonly (readonly [GrossNet, string])[] = [
@@ -27,11 +31,14 @@ const NEED_FILE = "Choose a CSV file first.";
  * of the record as segmented controls like the date range, and the run button. The file is sent to the server and held there in
  * memory for the one request only; this component never reads it.
  */
-export function TrackRecordInput({ busy, progress = 0, onRun }: TrackRecordInputProps) {
+export function TrackRecordInput({ busy, progress = 0, onRun, factorSet = DEFAULT_FACTOR_SET }: TrackRecordInputProps) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [grossNet, setGrossNet] = useState<GrossNet>("");
-  const [recordCurrency, setRecordCurrency] = useState<Currency>("USD");
+  // A pick holds for the set it was made in; another set starts again at its own currency.
+  const [picked, setPicked] = useState<{ set: FactorSet; currency: Currency } | null>(null);
+  const recordCurrency = picked?.set === factorSet ? picked.currency : defaultCurrencyForSet(factorSet);
+  const setRecordCurrency = (currency: Currency) => setPicked({ set: factorSet, currency });
   const [over, setOver] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const hintId = useId();

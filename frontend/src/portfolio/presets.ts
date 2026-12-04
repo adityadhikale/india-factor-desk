@@ -1,15 +1,18 @@
 /**
- * Preset portfolios of the composer: Blank, 60/40, Balanced SAA and Growth. Each one is a list of
- * library lines with a weight in percent, built into a tree with the library's own proxies. The
- * lines of Balanced SAA and Growth all have a proxy that starts before 2010, so a preset never
- * shortens the backtest window much. Every preset stays editable.
+ * Preset portfolios of the composer: Blank, 60/40, Balanced SAA, Growth and India balanced. Each
+ * one is a list of library lines with a weight in percent, built into a tree with the library's own
+ * proxies. The lines of Balanced SAA and Growth all have a proxy that starts before 2010, so a
+ * preset never shortens the backtest window much. India balanced starts with its gilt line (May
+ * 2018). Every preset stays editable.
  */
 import type { LibraryLine } from "../api/types";
+import { isIndiaSet } from "../state/factorSet";
+import type { FactorSet } from "../state/factorSet";
 import { addLineWithWeight } from "./composer";
 import { emptyTree } from "./tree";
 import type { PortfolioTree } from "./tree";
 
-export type PresetId = "blank" | "6040" | "saa" | "growth";
+export type PresetId = "blank" | "6040" | "saa" | "growth" | "india";
 
 interface PresetLine {
   /** The id of a library line. */
@@ -70,7 +73,29 @@ export const PRESETS: readonly Preset[] = [
       { line: "com_gold", pct: 4 }, // GLD
     ],
   },
+  {
+    id: "india",
+    label: "India balanced",
+    lines: [
+      { line: "cash_inr", pct: 5 }, // the IIMA T-bill rate
+      { line: "fi_india_gilt", pct: 25 }, // LTGILTBEES, from May 2018
+      { line: "eq_india_large", pct: 35 }, // NIFTYBEES
+      { line: "eq_india_next50", pct: 10 }, // JUNIORBEES
+      { line: "eq_india_mid", pct: 10 }, // MOM100
+      { line: "eq_india_nasdaq", pct: 5 }, // MON100
+      { line: "com_gold_inr", pct: 10 }, // GOLDBEES
+    ],
+  },
 ];
+
+/** The presets in the order the composer offers them: Blank first, then India balanced on an
+ * India factor set, otherwise last. */
+export function presetsFor(factorSet: FactorSet): readonly Preset[] {
+  const india = PRESETS.filter((p) => p.id === "india");
+  const rest = PRESETS.filter((p) => p.id !== "india" && p.id !== "blank");
+  const blank = PRESETS.filter((p) => p.id === "blank");
+  return isIndiaSet(factorSet) ? [...blank, ...india, ...rest] : [...blank, ...rest, ...india];
+}
 
 export function presetById(id: PresetId): Preset {
   const found = PRESETS.find((p) => p.id === id);

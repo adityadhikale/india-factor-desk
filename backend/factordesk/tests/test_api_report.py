@@ -26,10 +26,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from factordesk.analytics.sample import MIN_OBS
+from factordesk.analytics.sample import MIN_OBS, InsufficientHistoryError
 from factordesk.api import service as service_module
 from factordesk.api.deps import AppDeps
-from factordesk.api.errors import ApiException
+from factordesk.api.errors import BSE_SHORT_HISTORY_ACTION, ApiException, to_api_exception
 from factordesk.api.main import create_app
 from factordesk.api.openapi_dump import openapi_text
 from factordesk.api.ranges import (
@@ -45,7 +45,7 @@ from factordesk.api.ranges import (
 from factordesk.api.service import ReportService, SingleFlight
 from factordesk.data import factors as factors_module
 from factordesk.data.factors import FactorDataError, FactorDownloadError, FactorStatus
-from factordesk.data.prices import PriceDataError, PriceHistory
+from factordesk.data.prices import PriceDataError, PriceHistory, Security
 from factordesk.pipeline import assemble_report
 from factordesk.report.render_html import render_report_html
 from factordesk.report.schema import RANGE_PRESETS, ApiError, FactorReport, RangeOptions
@@ -501,6 +501,28 @@ def test_html_download_is_the_renderer_output_of_the_same_report(
     assert world.service.reports.started == 1
 
 
+def test_html_download_is_the_report_of_the_currency_and_set_on_screen(
+    world: World, client: ApiClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review WP2e: the download always asked for the USD report, whatever the dashboard showed.
+    rep = report_of(client.get("/api/report/SYN?range=5Y"))
+    asked: list[tuple[object, ...]] = []
+
+    async def fake_report(*args: object) -> FactorReport:
+        asked.append(args)
+        return rep
+
+    monkeypatch.setattr(world.service, "report", fake_report)
+    assert client.get("/api/report/SYN/html?range=5Y&ccy=EUR&model=ff6").status_code == 200
+    assert client.get("/api/report/SYN/html?range=5Y&factor_set=india").status_code == 200
+    assert [a[4:] for a in asked] == [
+        ("ff6", "EUR", "us", "daily"),
+        ("carhart", "INR", "india", "daily"),
+    ]
+    page = render_report_html(rep)
+    assert '<span class="chip">US factors, in US dollars</span>' in page
+
+
 def test_html_errors_are_api_errors(world: World, client: ApiClient) -> None:
     assert_api_error(client.get("/api/report/BRK%20B/html"), 422, "invalid_ticker")
     assert_api_error(client.get("/api/report/SYN/html?range=3Y&end=2014-01-02"), 400, "bad_range")
@@ -589,6 +611,70 @@ def test_provider_failures_become_api_errors(
     if code == "unknown_ticker":
         assert error.message == "No prices were returned for XYZ."
         assert error.action == "Check the ticker symbol."
+
+
+class _UnknownSymbolProvider(GatedProvider):
+    """Yahoo's answer for a symbol it does not know: a NONE record and no prices."""
+
+    def fetch_security(self, ticker: str) -> Security:
+        return Security(quote_type="NONE")
+
+
+@pytest.mark.parametrize("suffix", ["", "/ranges"])
+def test_an_unknown_indian_symbol_is_unknown_ticker_not_a_currency_error(
+    tmp_path: Path, suffix: str
+) -> None:
+    # Review WP1e: the listing check ran before the prices and blamed a missing quote currency.
+    w = make_world(tmp_path)
+    provider = _UnknownSymbolProvider(w.history)
+    provider.error = PriceDataError("no data")
+    deps = AppDeps(
+        price_provider=provider,
+        load_factors=w.factors.load,
+        factor_status=w.factors.read_status,
+        now=lambda: NOW,
+        data_dir=tmp_path,
+        static_dir=None,
+    )
+    with serve(create_app(deps)) as client:
+        error = assert_api_error(
+            client.get(f"/api/report/NOTAREALCO.NS{suffix}"), 404, "unknown_ticker"
+        )
+    assert error.message == "No prices were returned for NOTAREALCO.NS."
+
+
+def test_a_history_after_the_factor_data_says_so() -> None:
+    # Live review: RELIANCE.BO has two weeks of Yahoo prices, all after the IIMA data ends;
+    # the message spoke of "0 trading days in this range" and a range nobody chose.
+    from factordesk.analytics.sample import build_sample
+
+    days = pd.bdate_range("2026-11-16", "2026-12-02")
+    levels = pd.Series(100.0 + np.arange(len(days), dtype=float), index=days)
+    frame = pd.DataFrame(
+        {"close": levels, "adj_close": levels, "dividends": 0.0, "splits": 0.0},
+        index=pd.DatetimeIndex(days, name="date"),
+    )
+    history = PriceHistory(ticker="RELIANCE.BO", frame=frame, fetched_at=NOW, source="test")
+    fdays = pd.bdate_range("2024-01-01", "2025-12-31")
+    factors = pd.DataFrame(
+        {c: 0.0001 for c in ("Mkt-RF", "SMB", "HML", "RMW", "CMA", "RF")}, index=fdays
+    )
+    with pytest.raises(InsufficientHistoryError) as caught:
+        build_sample(history, factors)
+    error = to_api_exception(caught.value, "RELIANCE.BO")
+    assert error.message == (
+        "RELIANCE.BO cannot be analysed: its price history starts on 2026-11-16, after the "
+        "factor data ends on 2025-12-31."
+    )
+    assert error.action == BSE_SHORT_HISTORY_ACTION
+
+
+def test_a_short_bse_history_suggests_the_nse_listing() -> None:
+    error = to_api_exception(InsufficientHistoryError(120, 500), "RELIANCE.BO")
+    assert error.action == BSE_SHORT_HISTORY_ACTION
+    assert ".NS" in error.action
+    other = to_api_exception(InsufficientHistoryError(120, 500), "RELIANCE.NS")
+    assert other.action == "Choose a longer range or Full history."
 
 
 @pytest.mark.parametrize(
@@ -785,5 +871,14 @@ def test_openapi_lists_the_report_endpoints() -> None:
         "/api/report/{ticker}/html",
     } <= set(paths)
     params = {p["name"] for p in paths["/api/report/{ticker}"]["get"]["parameters"]}
-    assert params == {"ticker", "range", "start", "end", "model", "ccy", "factor_set"}
+    assert params == {
+        "ticker",
+        "range",
+        "start",
+        "end",
+        "model",
+        "ccy",
+        "factor_set",
+        "frequency",
+    }
     assert "text/html" in paths["/api/report/{ticker}/html"]["get"]["responses"]["200"]["content"]

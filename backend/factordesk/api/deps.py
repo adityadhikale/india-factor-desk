@@ -99,6 +99,10 @@ class AppDeps:
     """Optional status lookup for non-US factor sets."""
     refresh_set: Callable[[FactorSet, datetime], None] | None = None
     """Optional forced refresh for non-US factor sets."""
+    set_stamp: Callable[[FactorSet], str | None] | None = None
+    """Cheap identity of a factor set's current build (the India nowcast, rebuilt in the
+    background); a new value makes the service drop what it cached on the old build. ``None``
+    or a ``None`` answer: the set is cached per vintage and day only."""
     load_nowcast_monthly: Callable[[datetime], pd.DataFrame] | None = None
     """The monthly India nowcast frame (``data.india_nowcast``) for uploaded track records.
     ``None``: not wired, so a monthly upload on the nowcast set is refused."""
@@ -143,7 +147,17 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
     def load_nowcast(frequency: Literal["daily", "monthly"], now: datetime) -> pd.DataFrame:
         from factordesk.data.india_nowcast import load_india_nowcast
 
-        return load_india_nowcast(frequency, provider=price_provider, data_dir=data_dir, now=now)
+        # A stale build is served while the new one is built in the background
+        return load_india_nowcast(
+            frequency, provider=price_provider, data_dir=data_dir, now=now, background=True
+        )
+
+    def set_stamp_fn(factor_set: FactorSet) -> str | None:
+        if factor_set != "india_nowcast":
+            return None
+        from factordesk.data.india_nowcast import nowcast_stamp
+
+        return nowcast_stamp(data_dir)
 
     def load_nowcast_daily(now: datetime) -> pd.DataFrame:
         return load_nowcast("daily", now)
@@ -280,6 +294,7 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         load_nowcast_monthly=lambda now: load_nowcast("monthly", now),
         set_status=set_status_fn,
         refresh_set=refresh_set_fn,
+        set_stamp=set_stamp_fn,
         load_schemes=load_schemes_fn,
         load_fund=load_fund_fn,
         currency=default_sources(data_dir),

@@ -79,6 +79,8 @@ export interface StepRow {
   id: ProgressStepId | null;
   label: string;
   state: StepState;
+  /** How far the running step has come (the nowcast's first build); null otherwise. */
+  detail: string | null;
 }
 
 export interface RunView {
@@ -139,7 +141,7 @@ export function runView(progress: RunProgress, plan: readonly ProgressStepId[], 
     }
     const state: StepState =
       index < current ? "done" : index === current ? (failed ? "failed" : "running") : failed ? "not-run" : "waiting";
-    rows.push({ id, label, state });
+    rows.push({ id, label, state, detail: state === "running" ? (event?.detail ?? null) : null });
   }
   const done = Math.max(0, current - 1);
   return { rows, done, total, current, currentLabel: rows[current - 1]?.label ?? null };

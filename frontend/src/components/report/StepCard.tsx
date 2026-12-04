@@ -74,7 +74,10 @@ export function StepCard({ title, view, status, headingRef, onCancel }: StepCard
               <span className="st-mark" aria-hidden="true">
                 {row.state === "done" ? <Icon name="check" /> : row.state === "failed" ? <Icon name="close" /> : null}
               </span>
-              <span className="st-name">{row.label}</span>
+              <span className="st-name">
+                {row.label}
+                {row.detail ? <span className="st-detail">{row.detail}</span> : null}
+              </span>
               <span className="st-state">{WORD[row.state]}</span>
             </li>
           ))}

@@ -22,6 +22,7 @@ import {
 
 const LIB: LibraryLineLike[] = [
   { id: "cash_usd", asset_class: "Cash", sub_asset_class: "USD Cash", proxy: "RF", proxy_kind: "risk_free" },
+  { id: "cash_inr", asset_class: "Cash", sub_asset_class: "INR Cash", proxy: "RF", proxy_kind: "risk_free" },
   { id: "eq_global", asset_class: "Equities", sub_asset_class: "Equity Global", proxy: "ACWI", proxy_kind: "etf" },
   { id: "eq_na_large", asset_class: "Equities", sub_asset_class: "Equity N. America - Large Cap", proxy: "IVV", proxy_kind: "etf" },
   { id: "fi_tips", asset_class: "Fixed Income", sub_asset_class: "Inflation Linked Bonds (TIPS)", proxy: "TIP", proxy_kind: "etf" },
@@ -262,6 +263,17 @@ describe("remainderToCash", () => {
     expect(out.root.children[0]!.label).toBe("Equities");
     expect(out.root.children.at(-1)!.label).toBe("Cash");
     expect(validate(out)).toEqual({ errors: [], notices: [] });
+  });
+
+  it("puts the remainder in INR cash in the INR view", () => {
+    let t = build();
+    t = setWeight(t, idOf(t, "eq_global"), 0.7);
+    const out = remainderToCash(t, LIB, "INR");
+    expect(totalWeight(out)).toBeCloseTo(1, 12);
+    const cashLine = out.root.children.at(-1)!.children[0]!;
+    expect(cashLine.library_id).toBe("cash_inr");
+    expect(cashLine.children[0]!.weight).toBeCloseTo(0.3, 12);
+    expect(validate(t, "INR").notices).toEqual(["30.00% is not allocated; it is held in INR cash."]);
   });
 
   it("adds to the cash that is already there", () => {

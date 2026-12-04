@@ -256,6 +256,12 @@ describe("PricePanel", () => {
     expect(foot(portfolio)).toBe(
       "Built from the backtested daily portfolio returns, for context only; no statistic uses this line.",
     );
+    const fund = structuredClone(monthlyReport);
+    fund.subject = { ...fund.subject!, kind: "fund", currency: "USD" };
+    expect(foot(fund)).toBe(
+      "Daily NAV of the AMFI fund, converted and rebased to 100, for context only; no statistic uses this line.",
+    );
+    expect(screen.getAllByRole("heading", { level: 2, name: "NAV" }).length).toBeGreaterThan(0);
   });
 
   it("hides the chart from assistive technology; the table carries the numbers", () => {

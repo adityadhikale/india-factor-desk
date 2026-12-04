@@ -165,6 +165,15 @@ def monthly_frame(
         return load_ff5_monthly(data_dir=data_dir, now=now, factor_set=factor_set)
 
 
+def upload_needs_fx(
+    record_currency: ReferenceCurrency, ccy: ReferenceCurrency, factor_set: FactorSet
+) -> bool:
+    """True when an upload loads exchange rates: the record is converted, or the factors are
+    not published in the report's currency (or the US sections read the dollar rate)."""
+    spec = factor_set_spec(factor_set)
+    return record_currency != ccy or ccy != spec.currency or (spec.us_sections and ccy != "USD")
+
+
 def build_upload_report(
     raw: bytes,
     name: str | None,
@@ -243,7 +252,7 @@ def _build_upload_report(
         flag = parse_gross_net(gross_net)
         returns = parse_monthly_csv(raw)
         ctx = CurrencyContext(ccy, runtime.deps.currency)
-        if "EUR" in (record_currency, ccy):
+        if upload_needs_fx(record_currency, ccy, factor_set):
             progress.step("fx")
         meta = {} if flag is None else {"gross_net": flag}
         subject = subject_from_monthly_returns(returns, label=label, currency=ccy, meta=meta)
@@ -303,7 +312,12 @@ def _build_upload_report(
             factors_downloaded_at=_downloaded_at(frame),
             section_inputs=inputs,
             reference_currency=ccy,
-            currency=ctx.info(_record_window(subject.returns)) if ccy == "EUR" else None,
+            # As for a ticker: a currency block whenever the report is not plain US dollars.
+            currency=(
+                None
+                if ccy == "USD" and ctx.fx_source is None and not ctx.notes
+                else ctx.info(_record_window(subject.returns))
+            ),
             factor_set=factor_set,
         )
         return report, len(returns)

@@ -15,6 +15,7 @@
 .st-mark { position: relative; width: 20px; height: 20px; border-radius: var(--r-round); border: 2px solid var(--mark-ns); display: inline-flex; align-items: center; justify-content: center; color: var(--on-accent); }
 .st-mark .icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .st-name { color: var(--ink-3); }
+.st-detail { display: block; font-size: var(--fs-cap); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .st-state { font-size: var(--fs-cap); color: var(--ink-3); }
 .steps li.done .st-mark { background: var(--accent); border-color: var(--accent); }
 .steps li.done .st-name, .steps li.done .st-state { color: var(--ink-2); }

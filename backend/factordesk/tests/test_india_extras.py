@@ -113,8 +113,11 @@ def test_india_world_beta_and_daily_macro_via_api(tmp_path: Path) -> None:
     )
 
     provider = _MultiTickerProvider(
-        {"RELIANCE.NS": stock},
-        {"RELIANCE.NS": Security(name="Reliance Industries", exchange="NSI", currency="INR")},
+        {"RELIANCE.NS": stock, "GOLDBEES.NS": gold},
+        {
+            "RELIANCE.NS": Security(name="Reliance Industries", exchange="NSI", currency="INR"),
+            "GOLDBEES.NS": Security(name="Nippon Gold BeES", exchange="NSI", currency="INR"),
+        },
     )
 
     def load_india(_now: datetime) -> pd.DataFrame:
@@ -138,7 +141,14 @@ def test_india_world_beta_and_daily_macro_via_api(tmp_path: Path) -> None:
 
     with serve(create_app(deps)) as client:
         res = client.get("/api/report/RELIANCE.NS?factor_set=india")
+        gold_res = client.get("/api/report/GOLDBEES.NS?factor_set=india")
     assert res.status_code == 200, res.text
+    # The gold ETF is the gold leg itself: a beta of 1 with t in the quadrillions was shown.
+    assert gold_res.status_code == 200, gold_res.text
+    gold_macro = FactorReport.model_validate_json(gold_res.text).macro
+    assert gold_macro is not None and gold_macro.status == "not_applicable"
+    assert gold_macro.reason is not None and "GOLDBEES.NS is itself a leg" in gold_macro.reason
+    assert gold_macro.rows == []
     rep = FactorReport.model_validate_json(res.text)
 
     assert rep.world_beta is not None
@@ -158,6 +168,15 @@ def test_india_world_beta_and_daily_macro_via_api(tmp_path: Path) -> None:
     assert rep.macro.usd_included is True
     assert rep.shrunk_betas is None
     assert rep.energy is None
+
+    # WP6: the world factor next to the India model; a random ACWI barely moves alpha.
+    g = rep.global_exposure
+    assert g is not None
+    assert g.status == "ok", g.reason
+    assert g.lagged and g.n_days > 252
+    assert g.beta is not None and g.beta_next_day is not None
+    assert g.r2_with is not None and g.r2_without is not None and g.r2_with >= g.r2_without
+    assert g.warning is None
 
 
 def test_india_monthly_macro_includes_gsec_yield_change() -> None:

@@ -85,10 +85,13 @@ describe("Header", () => {
     expect(listingLine({ currency: "INR" })).toBe("Priced in Indian rupees");
     expect(listingLine({ name: "X" })).toBeNull();
     const r = cloneReport();
-    (r.data as { security?: unknown }).security = { name: null, quote_type: "MUTUALFUND" };
-    const { container } = render(<Header report={r} downloadHref={HREF} />);
+    (r.data as { security?: unknown }).security = { name: null, quote_type: "FUTURE" };
+    const { container, rerender } = render(<Header report={r} downloadHref={HREF} />);
     expect(container.querySelector(".nm")).toBeNull();
     expect(container.querySelector(".badge")).toBeNull();
+    (r.data as { security?: unknown }).security = { name: null, quote_type: "MUTUALFUND" };
+    rerender(<Header report={{ ...r }} downloadHref={HREF} />);
+    expect(container.querySelector(".badge")?.textContent).toBe("Fund");
   });
 });
 

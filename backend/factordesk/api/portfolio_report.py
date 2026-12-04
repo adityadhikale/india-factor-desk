@@ -33,9 +33,13 @@ from factordesk.api.errors import ApiException, one_line, to_api_exception
 from factordesk.api.portfolio_models import (
     CHF_CASH_LIBRARY_ID,
     EUR_CASH_LIBRARY_ID,
+    FUND_TICKER_PREFIX,
+    INR_CASH_LIBRARY_ID,
     PortfolioTree,
     load_library,
 )
+from factordesk.data import rates
+from factordesk.data.audit import audit_history, errors_in_window
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.data.prices import (
     BatchPriceProvider,
@@ -47,6 +51,7 @@ from factordesk.data.prices import (
 )
 from factordesk.report.schema import FactorModel, FactorReport, RangePreset
 from factordesk.section_hooks.context import (
+    INR_CASH_LEAF,
     USD_CASH_LEAF,
     HoldingsInput,
     HoldingsNode,
@@ -56,9 +61,15 @@ from factordesk.section_hooks.context import (
 
 CASH_LABEL = "USD cash (risk-free rate)"
 EUR_CASH_LABEL = "EUR cash (overnight rate)"
+INR_CASH_LABEL = "INR cash (T-bill rate)"
+REFERENCE_CASH_LABELS = {"USD": CASH_LABEL, "EUR": EUR_CASH_LABEL, "INR": INR_CASH_LABEL}
+"""Label of the backtest's own cash leaf (the unallocated weight) by reference currency."""
 USD_CASH_KEY = USD_CASH_LEAF
-"""Backtest leaf of the USD cash instruments in the EUR view (their return is converted)."""
+"""Backtest leaf of the USD cash instruments outside the USD view (their return is converted)."""
+INR_CASH_KEY = INR_CASH_LEAF
+"""Backtest leaf of the INR cash instruments outside the INR view (their return is converted)."""
 USD_CASH_LABEL = "USD cash (converted to EUR)"
+"""The USD cash leaf in the EUR view; ``converted_cash_label`` gives it in any view."""
 RF_LIMIT_LABEL = "US risk-free rate (factor file)"
 RF_COLUMN = "RF"
 LEAF_PREFIX = "i:"
@@ -136,14 +147,7 @@ def plan_of(tree: PortfolioTree) -> PortfolioPlan:
                         PlanRow(None, item.label, None, item.weight, groups, sub.library_id)
                     )
                     continue
-                try:
-                    ticker = validate_ticker(item.ticker)
-                except PriceDataError as exc:
-                    raise _invalid(
-                        f"{item.ticker!r} is not a valid ticker.",
-                        "Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B); a "
-                        "ticker cannot start with a dot.",
-                    ) from exc
+                ticker = _holding_ticker(item.ticker)
                 if ticker not in tickers:
                     tickers.append(ticker)
                 rows.append(
@@ -183,9 +187,36 @@ def chf_cash_keys(plan: PortfolioPlan) -> set[str]:
     return {r.key for r in plan.holdings if r.key and r.library_id == CHF_CASH_LIBRARY_ID}
 
 
+def cash_currency(row: PlanRow) -> str:
+    """Currency of a cash instrument (a row with no backtest leaf): INR for the INR Cash line,
+    USD for every other cash instrument."""
+    return "INR" if row.library_id == INR_CASH_LIBRARY_ID else "USD"
+
+
+def cash_weight(plan: PortfolioPlan, currency: str) -> float:
+    """Total target weight of the cash instruments held in ``currency``."""
+    return sum(r.weight for r in plan.rows if r.key is None and cash_currency(r) == currency)
+
+
 def usd_cash_weight(plan: PortfolioPlan) -> float:
     """Total target weight of the USD cash instruments."""
-    return sum(r.weight for r in plan.rows if r.key is None)
+    return cash_weight(plan, "USD")
+
+
+def converted_cash_label(currency: str, ref: str) -> str:
+    """'USD cash (converted to INR)': a cash leaf outside its own currency's view."""
+    return f"{currency} cash (converted to {ref})"
+
+
+def foreign_cash_keys(plan: PortfolioPlan, ref: str) -> dict[str, str]:
+    """The cash leaves held apart in the ``ref`` view, by leaf key: USD cash outside the USD
+    view, INR cash outside the INR view. Cash in the reference currency joins the backtest's own
+    cash leaf with the unallocated weight."""
+    out: dict[str, str] = {}
+    for currency, key in (("USD", USD_CASH_KEY), ("INR", INR_CASH_KEY)):
+        if currency != ref and cash_weight(plan, currency) > 0.0:
+            out[key] = currency
+    return out
 
 
 def tickers_for(plan: PortfolioPlan, ccy: str, saron: bool = False) -> tuple[str, ...]:
@@ -269,6 +300,34 @@ def fetch_histories(provider: PriceProvider, tickers: Sequence[str]) -> dict[str
     return histories
 
 
+def _holding_ticker(raw: str) -> str:
+    """The upper-cased ticker of a holding, or ``MF:<scheme code>`` for an AMFI fund; a bad one
+    is a 422 naming it."""
+    if raw.strip().upper().startswith(FUND_TICKER_PREFIX):
+        from factordesk.data.amfi import AmfiDataError, validate_scheme_code
+
+        try:
+            return FUND_TICKER_PREFIX + validate_scheme_code(raw)
+        except AmfiDataError as exc:
+            raise _invalid(
+                f"{raw!r} is not a valid AMFI fund identifier.",
+                "Use MF:<scheme_code> with 4-10 digits (for example MF:120505).",
+            ) from exc
+    try:
+        return validate_ticker(raw)
+    except PriceDataError as exc:
+        raise _invalid(
+            f"{raw!r} is not a valid ticker.",
+            "Use 1 to 12 letters, digits or . ^ = - (for example SPY or BRK-B); a "
+            "ticker cannot start with a dot.",
+        ) from exc
+
+
+def is_fund_ticker(ticker: str) -> bool:
+    """True for an AMFI mutual fund holding (``MF:<scheme code>``): its NAV comes from AMFI."""
+    return ticker.startswith(FUND_TICKER_PREFIX)
+
+
 # ----------------------------------------------------------------------------------- backtest
 @dataclass(frozen=True)
 class CommonReturns:
@@ -301,18 +360,8 @@ def _adjusted_close(history: PriceHistory) -> pd.Series:
 
 def _compounded_rf(rf: pd.Series, calendar: pd.DatetimeIndex) -> pd.Series:
     """``prod(1 + rf)`` over each ``(calendar[i-1], calendar[i]]`` minus 1, indexed by
-    ``calendar[1:]``. NaN when the interval ends past the last or before the first ``rf`` date,
-    so cash ends the window where the factor file ends."""
-    clean = rf.dropna()
-    if clean.empty:
-        return pd.Series(np.nan, index=calendar[1:], name="rf")
-    level = (1.0 + clean).cumprod()
-    pos = np.asarray(level.index.searchsorted(calendar, side="right")) - 1
-    values = np.where(pos >= 0, level.to_numpy()[np.maximum(pos, 0)], 1.0)
-    ratio = values[1:] / values[:-1] - 1.0
-    outside = (calendar[1:] > level.index[-1]) | (calendar[1:] < level.index[0])
-    ratio[np.asarray(outside)] = np.nan
-    return pd.Series(ratio, index=calendar[1:], name="rf")
+    ``calendar[1:]`` (``rates.compounded_returns``)."""
+    return rates.compounded_returns(rf, calendar)
 
 
 def _common_returns(
@@ -373,8 +422,11 @@ def _common_returns(
     last = {k: s.index[-1] for k, s in prices.items()}
     rf_leaf = _compounded_rf(rf, common)
     rf_keys: set[str] = set()
-    if ctx is not None and ccy == "EUR":
-        cash = ctx.cash(common)
+    foreign = foreign_cash_keys(plan, ccy)
+    if ctx is None and foreign:
+        raise ValueError("cash in another currency needs a currency context")
+    if ctx is not None and ccy != "USD":
+        cash = ctx.cash(common)  # EUR: the euro overnight rate; INR: the IIMA T-bill rate
         hedged = hedged_keys(plan, ccy, listings or {})
         for row in plan.holdings:
             if row.key in hedged:
@@ -388,12 +440,14 @@ def _common_returns(
             frame[key] = cash
         keys = [row.key for row in plan.holdings if row.key]
         rf_keys = set(hedged)
-        if usd_cash_weight(plan) > 0.0:  # USD cash is a currency position: its own leaf
+        if USD_CASH_KEY in foreign:  # USD cash is a currency position: its own leaf
             frame[USD_CASH_KEY] = convert(rf_leaf, ctx.returns("USD", common))
             keys.append(USD_CASH_KEY)
             rf_keys.add(USD_CASH_KEY)
         frame = frame[keys]
-        rf_leaf = cash  # the unallocated weight is held as euro cash
+        rf_leaf = cash  # the unallocated weight is held as the reference currency's cash
+    if ctx is not None and INR_CASH_KEY in foreign:  # INR cash outside the INR view, converted
+        frame[INR_CASH_KEY] = convert(ctx.inr_cash(common), ctx.returns("INR", common))
     return CommonReturns(
         start_keys=tuple(k for k in prices if first[k] == max(first.values())),
         end_keys=tuple(k for k in prices if last[k] == min(last.values())),
@@ -425,8 +479,9 @@ def _no_common_period(prices: dict[str, pd.Series], labels: dict[str, str]) -> A
 
 def _labels(plan: PortfolioPlan, ccy: str = "USD") -> dict[str, str]:
     labels = {row.key: row.label for row in plan.holdings if row.key is not None}
-    labels[CASH_ID] = CASH_LABEL if ccy == "USD" else EUR_CASH_LABEL
-    labels[USD_CASH_KEY] = USD_CASH_LABEL
+    labels[CASH_ID] = REFERENCE_CASH_LABELS.get(ccy, CASH_LABEL)
+    labels[USD_CASH_KEY] = converted_cash_label("USD", ccy)
+    labels[INR_CASH_KEY] = converted_cash_label("INR", ccy)
     return labels
 
 
@@ -609,10 +664,10 @@ def backtest_portfolio(
     common = _common_returns(plan, histories, rf, ctx, listings, local_histories)
     frame = common.leaf_ret
     weights = {row.key: row.weight for row in plan.holdings if row.key is not None}
-    eur = ctx is not None and ctx.ref == "EUR"
-    if eur and usd_cash_weight(plan) > 0.0:
-        weights[USD_CASH_KEY] = usd_cash_weight(plan)
-    labels = _labels(plan, "EUR" if eur else "USD")
+    currency = "USD" if ctx is None else ctx.ref
+    for key, held in foreign_cash_keys(plan, currency).items():
+        weights[key] = cash_weight(plan, held)
+    labels = _labels(plan, currency)
     try:
         bt = run_backtest(frame, weights, common.rf, plan.cost_bps)
     except ValueError as exc:
@@ -620,11 +675,37 @@ def backtest_portfolio(
         seen = rf.dropna().index
         span = (_day(seen[0]), _day(seen[-1])) if cash_held and len(seen) else None
         raise _window_refusal(exc, frame, span, labels) from exc
-    currency = "USD" if ctx is None else ctx.ref
     summary = _summary(plan, bt, common, labels)
-    if eur:
-        summary = dataclasses.replace(summary, unallocated_currency="EUR")
+    if currency != "USD":
+        summary = dataclasses.replace(summary, unallocated_currency=currency)
     return _subject(plan, bt, common.calendar, currency), summary
+
+
+def check_holding_audits(
+    histories: Mapping[str, PriceHistory],
+    local_histories: Mapping[str, PriceHistory] | None,
+    window: tuple[date, date],
+) -> None:
+    """Refuse the backtest when a holding's prices have audit errors inside ``window``.
+
+    Each holding is audited on its unconverted history when there is one. A holding with errors
+    would feed false returns into the portfolio, so the run stops and names it.
+    """
+    bad: list[str] = []
+    for ticker, history in histories.items():
+        native = (local_histories or {}).get(ticker, history)
+        errors = errors_in_window(audit_history(native), window)
+        if errors:
+            bad.append(f"{ticker} ({', '.join(sorted({e.code for e in errors}))})")
+    if bad:
+        raise ApiException(
+            "invalid_portfolio",
+            "The price history of "
+            + ", ".join(bad)
+            + " has audit errors inside the backtest window, so the portfolio returns cannot be "
+            "trusted.",
+            "Replace or remove that holding, or check its prices in a ticker report.",
+        )
 
 
 def build_portfolio_report(
@@ -661,14 +742,16 @@ def build_portfolio_report(
 
     if RF_COLUMN not in factor_frame.columns:
         raise ValueError("the factor frame has no RF column for the USD cash leaf")
-    eur = ctx is not None and ctx.ref == "EUR"
-    if eur and usd_rf is None:
-        raise ValueError("the EUR view needs the US risk-free rate (usd_rf) for USD cash")
+    ref = "USD" if ctx is None else ctx.ref
+    eur = ref == "EUR"
+    if ref != "USD" and usd_rf is None:
+        raise ValueError(f"the {ref} view needs the US risk-free rate (usd_rf) for USD cash")
     if factor_set != "us" and usd_rf is None:
         raise ValueError("a factor set other than US needs the US risk-free rate (usd_rf)")
-    own = eur or factor_set != "us"
+    own = ref != "USD" or factor_set != "us"
     rf = usd_rf if own and usd_rf is not None else factor_frame[RF_COLUMN]
     subject, summary = backtest_portfolio(plan, histories, rf, ctx, listings, local_histories)
+    check_holding_audits(histories, local_histories, (summary.window_start, summary.window_end))
     if ctx is not None and eur:
         _note_hedges(plan, ctx, listings or {})
     cov = ranges.Coverage(
@@ -688,10 +771,10 @@ def build_portfolio_report(
             start=first_day,
             end=last_day,
             section_inputs=section_inputs,
-            reference_currency="EUR" if eur else "USD",
+            reference_currency=ref,
             currency=(
                 ctx.info(clip_window(first_day, last_day, summary.window_start, summary.window_end))
-                if ctx is not None and (eur or ctx.chf_noted)
+                if ctx is not None and (ref != "USD" or ctx.chf_noted or ctx.fx_source)
                 else None
             ),
             factor_set=factor_set,
@@ -702,7 +785,7 @@ def build_portfolio_report(
         raise ApiException(
             "degenerate_input",
             f"Cannot analyse {subject.label}: {one_line(exc.reason)}.",
-            "Check that the portfolio does not sit entirely in USD cash.",
+            "Check that the portfolio does not sit entirely in cash.",
         ) from exc
 
 

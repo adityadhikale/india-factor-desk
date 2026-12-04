@@ -68,7 +68,8 @@ class ReturnSubject:
     currency: str | None = None
     """ISO currency of the returns; ``None`` when unknown."""
     history: PriceHistory | None = None
-    """The price history behind a ticker subject; ``None`` for every other kind."""
+    """The daily price history behind a ticker subject (daily or monthly: the audit reads the
+    daily prices); ``None`` for every other kind."""
     meta: Mapping[str, str] = field(default_factory=_empty_meta)
     """Free-form descriptive fields of the source (e.g. ``gross_net`` of an upload)."""
     findings: tuple[AuditFinding, ...] = ()
@@ -89,8 +90,8 @@ class ReturnSubject:
             raise ValueError(f"{what}: levels must be indexed by the calendar")
         if self.frequency == "monthly" and not all_month_ends(calendar):
             raise ValueError(f"{what}: monthly dates must be calendar month-ends")
-        if self.history is not None and (self.kind != "ticker" or self.frequency != "daily"):
-            raise ValueError("only a daily ticker subject carries a price history")
+        if self.history is not None and self.kind != "ticker":
+            raise ValueError("only a ticker subject carries a price history")
         object.__setattr__(self, "meta", MappingProxyType(dict(self.meta)))
 
     @property
@@ -121,6 +122,61 @@ def subject_from_history(
         returns=history.total_returns,
         calendar=calendar,
         levels=history.frame["adj_close"].astype("float64"),
+        source=history.source,
+        currency=currency,
+        history=history,
+        meta=meta or {},
+    )
+
+
+def subject_from_history_monthly(
+    history: PriceHistory,
+    *,
+    label: str | None = None,
+    currency: str | None = None,
+    meta: Mapping[str, str] | None = None,
+) -> ReturnSubject:
+    """The monthly ticker subject of a price history: one total return per calendar month.
+
+    The level of a month is the adjusted close (a total-return level, M1.3) on its last price
+    date; the return of a month is its level over the previous month's, stamped at the calendar
+    month-end so it lines up with the monthly factor files. The first month only gives the origin
+    level (its own return would start mid-month). The last month is kept only when its last price
+    date is the last business day of the month: a month still running is not a monthly return.
+    A month with no price raises ``ValueError`` (the months must be consecutive). Nothing is
+    filled. The daily ``history`` stays on the subject, so the price audit reads the daily prices.
+    """
+    name = label or history.ticker
+    validate_date_index(history.frame.index, f"{name} prices")
+    adj = history.frame["adj_close"].astype("float64")
+    adj = adj[np.isfinite(adj.to_numpy()) & (adj.to_numpy() > 0.0)]
+    if adj.empty:
+        raise ValueError(f"{name}: no usable adjusted close")
+    index = pd.DatetimeIndex(adj.index)
+    periods = index.to_period("M")
+    last_level = adj.groupby(periods).last()
+    last_date = pd.Series(index, index=index).groupby(periods).last()
+    final = pd.Timestamp(last_date.iloc[-1])
+    if pd.offsets.BMonthEnd().rollforward(final).normalize() != final.normalize():
+        last_level = last_level.iloc[:-1]  # the month is still running
+    months = pd.PeriodIndex(last_level.index)
+    gaps = np.flatnonzero(np.diff(months.asi8) != 1)
+    if gaps.size:
+        missing = (months[int(gaps[0])] + 1).strftime("%Y-%m")
+        raise ValueError(f"{name}: no price in {missing}, so its monthly return is unknown")
+    if len(last_level) < 2:
+        raise ValueError(f"{name}: fewer than two complete months of prices")
+    calendar = pd.DatetimeIndex(months.to_timestamp(how="end").normalize(), name="date")
+    levels = pd.Series(last_level.to_numpy(dtype=np.float64), index=calendar, name=name)
+    values = levels.to_numpy()
+    returns = pd.Series(values[1:] / values[:-1] - 1.0, index=calendar[1:], name=name)
+    return ReturnSubject(
+        kind="ticker",
+        label=name,
+        frequency="monthly",
+        returns=returns,
+        calendar=calendar,
+        levels=levels,
         source=history.source,
         currency=currency,
         history=history,

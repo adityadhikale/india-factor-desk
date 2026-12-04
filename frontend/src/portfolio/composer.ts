@@ -236,17 +236,23 @@ export function checks(tree: PortfolioTree, library: ReadonlyMap<string, Library
   const swapped = all.filter((l) => l.kind === "holding" && l.line === null && l.ticker !== null);
   if (all.length > 0) {
     if (swapped.length === 0) {
+      // The library says in which currency each proxy is listed (INR for the Indian ETFs).
+      const listedIn = [...new Set(all.map((l) => l.line?.currency ?? "USD"))].sort();
+      const one = listedIn.length === 1 ? listedIn[0] : null;
       out.push({
         id: "usd",
         tone: "ok",
-        title: `All ${all.length} ${all.length === 1 ? "instrument is" : "instruments are"} USD-listed.`,
+        title: one
+          ? `All ${all.length} ${all.length === 1 ? "instrument is" : "instruments are"} ${one}-listed.`
+          : `Instruments listed in ${listedIn.join(" and ")}.`,
+        ...(one === currency ? {} : { detail: `The run converts every return to ${currency}.` }),
       });
     } else {
       out.push({
         id: "usd-run",
         tone: "info",
         title: `${joinNames(swapped.map((l) => l.ticker ?? l.label))}: chosen by you.`,
-        detail: "The run checks that they are listed in US dollars and when they start.",
+        detail: `The run checks their listing currency and when they start, and converts them to ${currency}.`,
       });
     }
   }

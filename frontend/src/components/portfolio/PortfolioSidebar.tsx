@@ -6,9 +6,10 @@ import { MAX_SAVED } from "../../portfolio/store";
 import { BOM, formatCsvError, parsePortfolioCsv, treeToCsv, uniqueName } from "../../portfolio/csv";
 import type { CsvError } from "../../portfolio/csv";
 import type { PortfolioTree } from "../../portfolio/tree";
-import { PRESETS } from "../../portfolio/presets";
+import { presetsFor } from "../../portfolio/presets";
 import type { PresetId } from "../../portfolio/presets";
 import type { PortfolioStore } from "../../portfolio/usePortfolioStore";
+import type { FactorSet } from "../../state/factorSet";
 import { Icon } from "../shell/icons";
 
 export interface PortfolioSidebarProps {
@@ -21,6 +22,8 @@ export interface PortfolioSidebarProps {
   library: readonly LibraryLine[];
   /** Save the tree of an imported CSV file as a new portfolio and open it. */
   onImport: (tree: PortfolioTree) => void;
+  /** The factor set of the page: India presets come first on an India set. */
+  factorSet: FactorSet;
 }
 
 const SHOWN_ERRORS = 8;
@@ -49,7 +52,8 @@ function lines(n: number): string {
  * The sidebar of the portfolio mode: the saved portfolios (open, duplicate, rename, delete) and the
  * form for a new one (a name and a preset). The list is in browser storage only, and says so.
  */
-export function PortfolioSidebar({ store, ready, onCreate, library, onImport }: PortfolioSidebarProps) {
+export function PortfolioSidebar({ store, ready, onCreate, library, onImport, factorSet }: PortfolioSidebarProps) {
+  const presets = presetsFor(factorSet);
   const { state, active } = store;
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState("");
@@ -263,7 +267,7 @@ export function PortfolioSidebar({ store, ready, onCreate, library, onImport }: 
               type="text"
               autoComplete="off"
               maxLength={80}
-              placeholder={PRESETS.find((p) => p.id === preset)?.label ?? "Portfolio"}
+              placeholder={presets.find((p) => p.id === preset)?.label ?? "Portfolio"}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
@@ -271,7 +275,7 @@ export function PortfolioSidebar({ store, ready, onCreate, library, onImport }: 
           <fieldset className="ctl-range">
             <legend className="side-label">Start from</legend>
             <div className="preset-grid">
-              {PRESETS.map((p) => (
+              {presets.map((p) => (
                 <label key={p.id} className="preset">
                   <input
                     type="radio"

@@ -27,6 +27,7 @@ values, so no locks are needed.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
 from collections import OrderedDict
@@ -40,7 +41,8 @@ from fastapi import Request
 
 from factordesk import progress
 from factordesk.analytics.currency import convert_history, listing_currency
-from factordesk.analytics.subject import subject_from_fund
+from factordesk.analytics.sample import Frequency
+from factordesk.analytics.subject import subject_from_fund, subject_from_history_monthly
 from factordesk.api import ranges
 from factordesk.api.currency_ctx import CurrencyContext, clip_window
 from factordesk.api.errors import ApiException, to_api_exception
@@ -82,6 +84,7 @@ def assemble_report(
     currency: CurrencyInfo | None = None,
     audit_history: PriceHistory | None = None,
     factor_set: FactorSet = DEFAULT_FACTOR_SET,
+    frequency: Frequency = "daily",
 ) -> FactorReport:
     """``factordesk.pipeline.assemble_report``, imported on first use.
 
@@ -106,6 +109,7 @@ def assemble_report(
         converted=True,  # ``ReportService`` has converted the history and the factors
         audit_history=audit_history,
         factor_set=factor_set,
+        frequency=frequency,
     )
 
 
@@ -179,6 +183,11 @@ class SingleFlight[K: Hashable, V]:
             self._running.pop(key, None)
 
 
+def _unknown_symbol(security: Security) -> bool:
+    """Yahoo's answer for a symbol it does not know: quote type ``NONE`` and nothing else."""
+    return (security.quote_type or "").upper() == "NONE" and security.currency is None
+
+
 class _NoSecurity(Exception):
     """Internal: the metadata read gave nothing; keeps ``SingleFlight`` from caching a None."""
 
@@ -207,7 +216,15 @@ type PriceKey = tuple[str, date]
 type SecurityKey = tuple[str, date]
 type RangesKey = tuple[str, Vintage, date, FactorSet, ReferenceCurrency]
 type ReportKey = tuple[
-    str, date | None, date | None, Vintage, date, FactorModel, FactorSet, ReferenceCurrency
+    str,
+    date | None,
+    date | None,
+    Vintage,
+    date,
+    FactorModel,
+    FactorSet,
+    ReferenceCurrency,
+    Frequency,
 ]
 type PortfolioKey = tuple[
     str,
@@ -271,6 +288,14 @@ def default_model_for_set(factor_set: FactorSet) -> FactorModel:
     return cast(FactorModel, factor_set_spec(factor_set).default_model)
 
 
+def default_portfolio_model(factor_set: FactorSet) -> FactorModel:
+    """Default model of a portfolio report: FF6 for the US and Europe sets (the dashboard's
+    model), the set's default model for the India sets (Carhart; FF3 for the nowcast)."""
+    if factor_set_spec(factor_set).region == "india":
+        return default_model_for_set(factor_set)
+    return "ff6"
+
+
 def default_ccy_for_set(factor_set: FactorSet) -> ReferenceCurrency:
     """Default reference currency for a factor set (the set's native currency)."""
     return factor_set_spec(factor_set).currency
@@ -300,6 +325,8 @@ class ReportService:
             tuple[Vintage, date, ReferenceCurrency, bool, FactorSet], pd.DataFrame
         ] = SingleFlight(4)
         self.vintage: Vintage | None = None
+        self.stamps: dict[FactorSet, str | None] = {}
+        """The last build stamp seen per factor set (``AppDeps.set_stamp``)."""
 
     # ------------------------------------------------------------------ public
 
@@ -309,16 +336,19 @@ class ReportService:
         preset: RangePreset | None = None,
         start: date | None = None,
         end: date | None = None,
-        model: FactorModel = "ff5",
-        ccy: ReferenceCurrency = "USD",
+        model: FactorModel | None = None,
+        ccy: ReferenceCurrency | None = None,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
+        frequency: Frequency = "daily",
     ) -> FactorReport:
         """The report for an already validated ticker; no range and no dates means FULL.
 
-        ``model`` is the factor model, FF5 (default) or FF6 (FF5 plus momentum). ``ccy`` is the
-        reference currency of every figure, USD (default) or EUR. ``factor_set`` is the regional
-        Fama-French set, US (default) or Europe.
+        ``factor_set`` is the factor set (US by default). ``model`` and ``ccy`` (the reference
+        currency of every figure) default to that set's own: never to the US ones for another set.
+        ``frequency`` "monthly" fits one total return per complete month on the monthly factors.
         """
+        model = model if model is not None else default_model_for_set(factor_set)
+        ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
         started = time.perf_counter()
         logger.info(
             "Report start: %s, model %s, %s, factors %s, range %s",
@@ -329,7 +359,9 @@ class ReportService:
             _range_text(preset, start, end),
         )
         try:
-            return await self._report(ticker, preset, start, end, model, ccy, started, factor_set)
+            return await self._report(
+                ticker, preset, start, end, model, ccy, started, factor_set, frequency
+            )
         except Exception as exc:
             category = to_api_exception(exc, ticker).code
             logger.info("Report refused: %s, reason %s", ticker, category)
@@ -345,6 +377,7 @@ class ReportService:
         ccy: ReferenceCurrency,
         started: float,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
+        frequency: Frequency = "daily",
     ) -> FactorReport:
         validate_model_for_set(model, factor_set)
         ranges.check_request(preset, start, end)
@@ -359,17 +392,29 @@ class ReportService:
             history, security, fund_findings = await self._fund_history(ticker[3:], now)
             listing, scale = "INR", 1.0
         else:
+            # A known unsupported currency is refused before the download; a missing currency
+            # only after the prices, so an unknown symbol fails as "no prices" (404).
             security = await self._security(ticker, now.date())
-            listing, scale = listing_currency(ticker, security)
             history = await self._history(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
         ctx = CurrencyContext(ccy, self.deps.currency)
         local = history  # the audit reads the prices as the exchange lists them
-        if cold and ccy == "EUR":
+        if cold and ccy != "USD":
             progress.step("fx")
         history = await self.runtime.run(self._to_reference, ticker, history, listing, scale, ctx)
         cov = await self.runtime.run(ranges.coverage, history, base)
         first, last = ranges.resolve(preset, start, end, cov)
-        key: ReportKey = (ticker, first, last, loaded.vintage, now.date(), model, factor_set, ccy)
+        key: ReportKey = (
+            ticker,
+            first,
+            last,
+            loaded.vintage,
+            now.date(),
+            model,
+            factor_set,
+            ccy,
+            frequency,
+        )
         if key in self.reports:
             logger.info(
                 "Report cache hit: %s, model %s (%.0f ms)",
@@ -380,7 +425,10 @@ class ReportService:
 
         async def make() -> FactorReport:
             progress.step("factors")
-            frame = await self._model_frame(loaded, now, model, ctx, factor_set)
+            if frequency == "monthly":
+                frame = await self._monthly_frame(now, model, ctx, factor_set)
+            else:
+                frame = await self._model_frame(loaded, now, model, ctx, factor_set)
             inputs = await self._section_inputs(loaded.vintage, now)
             inputs = await self._with_world_benchmark(inputs, ctx, factor_set)
             inputs = await self._with_reference(inputs, ctx, loaded, now, model)
@@ -397,16 +445,23 @@ class ReportService:
                 if ticker.startswith("MF:"):
                     from factordesk.pipeline import assemble_subject_report
 
-                    nav_frame = pd.DataFrame(
-                        {"nav": history.frame["adj_close"]}, index=history.frame.index
-                    )
-                    subj = subject_from_fund(
-                        nav_frame,
-                        label=security.name if security and security.name else ticker,
-                        source=history.source,
-                        currency=ccy,
-                        findings=fund_findings,
-                    )
+                    label = security.name if security and security.name else ticker
+                    if frequency == "monthly":
+                        monthly = subject_from_history_monthly(history, label=label, currency=ccy)
+                        subj = dataclasses.replace(
+                            monthly, kind="fund", history=None, findings=fund_findings
+                        )
+                    else:
+                        nav_frame = pd.DataFrame(
+                            {"nav": history.frame["adj_close"]}, index=history.frame.index
+                        )
+                        subj = subject_from_fund(
+                            nav_frame,
+                            label=label,
+                            source=history.source,
+                            currency=ccy,
+                            findings=fund_findings,
+                        )
                     return assemble_subject_report(
                         subj,
                         frame,
@@ -435,6 +490,7 @@ class ReportService:
                     currency=rep_currency,
                     audit_history=local,
                     factor_set=factor_set,
+                    frequency=frequency,
                 )
 
             built_at = time.perf_counter()
@@ -456,9 +512,11 @@ class ReportService:
         preset: RangePreset | None = None,
         start: date | None = None,
         end: date | None = None,
-        model: FactorModel = "ff6",
+        model: FactorModel | None = None,
     ) -> FactorReport:
         """The report of a portfolio tree (``api.portfolio_report``): in-memory cache only.
+
+        No ``model`` means ``default_portfolio_model`` of the tree's factor set.
 
         The key is the SHA-256 of the canonical tree JSON, the model, the range as asked, the
         factor vintage, the day, the reference currency and the factor set (``tree.factor_set``),
@@ -472,6 +530,7 @@ class ReportService:
         plan = pr.plan_of(tree)
         ccy = tree.reference_currency
         factor_set = tree.factor_set
+        model = model if model is not None else default_portfolio_model(factor_set)
         logger.info(
             "Portfolio report start: %d instruments, model %s, %s, factors %s, range %s",
             len(plan.rows),
@@ -483,6 +542,7 @@ class ReportService:
         now = self._now()
         validate_model_for_set(model, factor_set)
         loaded = await self._factors_shown()
+        await self._follow_build(factor_set)
         key: PortfolioKey = (
             plan.digest,
             model,
@@ -503,14 +563,17 @@ class ReportService:
             # FXF, the proxy of the CHF Cash line, is fetched only when SARON is not used
             saron = bool(pr.chf_cash_keys(plan)) and await self.runtime.run(ctx.chf_ready)
             tickers = pr.tickers_for(plan, ccy, saron)
-            listings: dict[str, tuple[str, float]] = {}
-            for ticker in tickers:  # refuses a currency that cannot be converted
-                security = await self._security(ticker, now.date())
-                listings[ticker] = listing_currency(ticker, security)
-            histories = await self.runtime.run(
-                pr.fetch_histories, self.deps.price_provider, tickers
-            )
-            if ccy == "EUR":
+            funds = [t for t in tickers if pr.is_fund_ticker(t)]
+            listed = [t for t in tickers if not pr.is_fund_ticker(t)]
+            securities: dict[str, Security | None] = {
+                t: await self._security(t, now.date()) for t in listed
+            }
+            # Prices before the missing-currency check: a ticker with no prices is named as such.
+            histories = await self.runtime.run(pr.fetch_histories, self.deps.price_provider, listed)
+            for t in funds:  # AMFI NAVs, in INR
+                histories[t], securities[t], _ = await self._fund_history(t[3:], now)
+            listings = {t: listing_currency(t, securities[t]) for t in tickers}
+            if ccy != "USD":
                 progress.step("fx")
             progress.step("factors")
             frame = await self._model_frame(loaded, now, model, ctx, factor_set)
@@ -555,7 +618,7 @@ class ReportService:
     async def range_options(
         self,
         ticker: str,
-        ccy: ReferenceCurrency = "USD",
+        ccy: ReferenceCurrency | None = None,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
     ) -> RangeOptions:
         """Availability of every preset for an already validated ticker, in ``ccy``, on the
@@ -563,7 +626,9 @@ class ReportService:
 
         The EUR view counts the rows the EUR report would use: prices and factors are converted
         first, so a rate series that starts after the prices shortens the history here too.
+        No ``ccy`` means the factor set's own currency.
         """
+        ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
         now = self._now()
         loaded = await self._factors()
         base = await self._set_frame(loaded, now, factor_set)
@@ -572,8 +637,8 @@ class ReportService:
             listing, scale = "INR", 1.0
         else:
             security = await self._security(ticker, now.date())
-            listing, scale = listing_currency(ticker, security)
             history = await self._history(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
         key: RangesKey = (ticker, loaded.vintage, now.date(), factor_set, ccy)
 
         async def make() -> RangeOptions:
@@ -594,11 +659,14 @@ class ReportService:
         preset: RangePreset | None = None,
         start: date | None = None,
         end: date | None = None,
-        model: FactorModel = "ff5",
+        model: FactorModel | None = None,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
+        ccy: ReferenceCurrency | None = None,
+        frequency: Frequency = "daily",
     ) -> str:
-        """The offline HTML report of the same (cached) report, from the unchanged renderer."""
-        report = await self.report(ticker, preset, start, end, model, "USD", factor_set)
+        """The offline HTML report of the same (cached) report the dashboard shows for this
+        currency, factor set and frequency, from the unchanged renderer."""
+        report = await self.report(ticker, preset, start, end, model, ccy, factor_set, frequency)
         return await self.runtime.run(render_report_html, report)
 
     # ------------------------------------------------------------------ layers
@@ -642,6 +710,17 @@ class ReportService:
             last = pd.Timestamp(str(frame.index[-1])).date()
             return LoadedFactors(Vintage(last, None), frame)
         return LoadedFactors(Vintage(status.last_date, _utc(status.last_download_at)), frame)
+
+    async def _monthly_frame(
+        self, now: datetime, model: FactorModel, ctx: CurrencyContext, factor_set: FactorSet
+    ) -> pd.DataFrame:
+        """The monthly factor frame of ``factor_set`` (the uploads' loader), in ``ctx.ref``."""
+        from factordesk.api.routes_upload import monthly_frame
+
+        frame = await self.runtime.run(monthly_frame, model, self.runtime, now, factor_set)
+        if str(frame.attrs.get("currency", "USD")).upper() != ctx.ref:
+            frame = await self.runtime.run(ctx.factors, frame)
+        return frame
 
     async def _model_frame(
         self,
@@ -711,10 +790,29 @@ class ReportService:
             logger.warning("Momentum factor unavailable; FF5 report without the alpha strip")
             return loaded.frame
 
+    async def _follow_build(self, factor_set: FactorSet) -> None:
+        """Drop what was cached on an older build of ``factor_set`` (the nowcast, rebuilt in the
+        background), so the next report reads the new build the same day."""
+        stamp_of = self.deps.set_stamp
+        if stamp_of is None or factor_set == "us":
+            return
+        stamp = await self.runtime.run(stamp_of, factor_set)
+        if factor_set in self.stamps and self.stamps[factor_set] != stamp:
+            logger.info("New %s build: cached reports of that set are dropped", factor_set)
+            # discard keeps the keys its predicate accepts: the other sets stay
+            self.ff6.discard(lambda key: key[2] != factor_set)
+            self.reports.discard(lambda key: key[6] != factor_set)
+            self.ranges.discard(lambda key: key[3] != factor_set)
+            self.portfolios.discard(lambda key: key[8] != factor_set)
+            self.converted.discard(lambda key: key[4] != factor_set)
+        self.stamps[factor_set] = stamp
+
     async def _non_us_frame(
         self, loaded: LoadedFactors, now: datetime, factor_set: FactorSet
     ) -> pd.DataFrame:
-        """The daily frame of a non-US factor set (Europe or India), once per vintage and day."""
+        """The daily frame of a non-US factor set (Europe or India), once per vintage and day
+        (and per build, for a set that is rebuilt in the background)."""
+        await self._follow_build(factor_set)
         loaders = self.deps.load_set_frame or {}
         loader = loaders.get(factor_set)
         if loader is None:
@@ -760,14 +858,14 @@ class ReportService:
 
         async def make() -> Security:
             found = await self.runtime.run(security_of, self.deps.price_provider, ticker)
-            if found is None:
+            if found is None or _unknown_symbol(found):
                 raise _NoSecurity
             return found
 
         try:
             security = await self.securities.get((ticker, today), make)
         except _NoSecurity:
-            return None
+            return None  # a missing currency is judged by the caller, after the prices
         listing_currency(ticker, security)
         return security
 
@@ -791,8 +889,8 @@ class ReportService:
             and inputs.shrinkage_portfolios is not None
         ):
             inputs = dataclasses.replace(inputs, shrinkage_portfolios=None)
-            if ctx.ref != "USD":
-                ctx.note("The shrunk-betas section is not available in EUR yet.")
+            if ctx.ref != "USD" and factor_set == "us":
+                ctx.note(f"The shrunk-betas section is not available in {ctx.ref} yet.")
         if loader is None:
             return inputs
 
@@ -837,7 +935,8 @@ class ReportService:
             return bench
         history, dropped = convert_history(bench.history, lambda d: ctx.prices(source_currency, d))
         _note_left_out(ctx, "benchmark", bench.history, history, dropped)
-        return dataclasses.replace(bench, history=history)
+        native = bench.audit_history if bench.audit_history is not None else bench.history
+        return dataclasses.replace(bench, history=history, audit_history=native)
 
     @staticmethod
     def _to_reference(
