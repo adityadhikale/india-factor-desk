@@ -515,7 +515,10 @@ def test_html_download_is_the_report_of_the_currency_and_set_on_screen(
     monkeypatch.setattr(world.service, "report", fake_report)
     assert client.get("/api/report/SYN/html?range=5Y&ccy=EUR&model=ff6").status_code == 200
     assert client.get("/api/report/SYN/html?range=5Y&factor_set=india").status_code == 200
-    assert [a[4:] for a in asked] == [("ff6", "EUR", "us"), ("carhart", "INR", "india")]
+    assert [a[4:] for a in asked] == [
+        ("ff6", "EUR", "us", "daily"),
+        ("carhart", "INR", "india", "daily"),
+    ]
     page = render_report_html(rep)
     assert '<span class="chip">US factors, in US dollars</span>' in page
 
@@ -842,5 +845,14 @@ def test_openapi_lists_the_report_endpoints() -> None:
         "/api/report/{ticker}/html",
     } <= set(paths)
     params = {p["name"] for p in paths["/api/report/{ticker}"]["get"]["parameters"]}
-    assert params == {"ticker", "range", "start", "end", "model", "ccy", "factor_set"}
+    assert params == {
+        "ticker",
+        "range",
+        "start",
+        "end",
+        "model",
+        "ccy",
+        "factor_set",
+        "frequency",
+    }
     assert "text/html" in paths["/api/report/{ticker}/html"]["get"]["responses"]["200"]["content"]

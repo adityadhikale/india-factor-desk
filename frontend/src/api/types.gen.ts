@@ -4646,6 +4646,7 @@ export interface operations {
                 ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
                 factor_set?: "us" | "europe" | "india" | "india_nowcast";
+                frequency?: "daily" | "monthly";
             };
             header?: never;
             path: {
@@ -4997,6 +4998,8 @@ export interface operations {
                 ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
                 factor_set?: "us" | "europe" | "india" | "india_nowcast";
+                /** @description daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files. */
+                frequency?: "daily" | "monthly";
             };
             header?: never;
             path: {
@@ -5084,6 +5087,8 @@ export interface operations {
                 ccy?: ("USD" | "EUR" | "INR") | null;
                 /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
                 factor_set?: "us" | "europe" | "india" | "india_nowcast";
+                /** @description daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files. */
+                frequency?: "daily" | "monthly";
             };
             header?: never;
             path: {

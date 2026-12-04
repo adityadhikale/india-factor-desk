@@ -49,6 +49,7 @@ export function reportParams(state: UrlState, ccy: Currency = state.ccy ?? DEFAU
       ...modelParam(state.model),
       ...ccyParam(ccy, state.fs),
       ...factorSetParam(state.fs),
+      ...frequencyParam(state),
     };
   }
   return {
@@ -56,7 +57,13 @@ export function reportParams(state: UrlState, ccy: Currency = state.ccy ?? DEFAU
     ...modelParam(state.model),
     ...ccyParam(ccy, state.fs),
     ...factorSetParam(state.fs),
+    ...frequencyParam(state),
   };
+}
+
+/** `frequency=monthly` for a monthly report; nothing for the daily default. */
+function frequencyParam(state: UrlState): Record<string, string> {
+  return state.freq === "monthly" ? { frequency: "monthly" } : {};
 }
 
 /** The `rangeOrDates` part of the report query key. */
@@ -136,7 +143,8 @@ export function useRanges(ticker: string | null, ccy: Currency = DEFAULT_CURRENC
 
 /** The query key of a report: ticker, range, model, currency and factor set. */
 export function reportQueryKey(state: UrlState, ccy: Currency = state.ccy ?? DEFAULT_CURRENCY): readonly unknown[] {
-  return ["report", state.ticker, reportRangeKey(state), state.model ?? DEFAULT_MODEL, ccy, state.fs];
+  const key = ["report", state.ticker, reportRangeKey(state), state.model ?? DEFAULT_MODEL, ccy, state.fs];
+  return state.freq === "monthly" ? [...key, "monthly"] : key;
 }
 
 /** The key under which the steps of a report run are kept (see `useRunProgress`). */

@@ -20,7 +20,7 @@ from factordesk.api.service import (
     default_model_for_set,
     get_report_service,
 )
-from factordesk.data.french import FactorSet
+from factordesk.data.french import FactorSet, Frequency
 from factordesk.report.schema import (
     ApiError,
     FactorModel,
@@ -75,6 +75,14 @@ Factors = Annotated[
     ),
 ]
 
+Freq = Annotated[
+    Frequency,
+    Query(
+        description="daily (default) or monthly: one total return per complete calendar month, "
+        "fitted on the monthly factor files."
+    ),
+]
+
 
 @router.get("/{ticker}/ranges", responses=_ERRORS)
 async def get_ranges(
@@ -103,6 +111,7 @@ async def get_report(
     model: Model | None = None,
     ccy: Ccy | None = None,
     factor_set: Factors = "us",
+    frequency: Freq = "daily",
 ) -> FactorReport:
     """The factor report for a range preset or custom dates (neither: Full history).
 
@@ -115,7 +124,14 @@ async def get_report(
     resolved_model = model if model is not None else default_model_for_set(factor_set)
     resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
     return await service.report(
-        check_ticker(ticker), preset, start, end, resolved_model, resolved_ccy, factor_set
+        check_ticker(ticker),
+        preset,
+        start,
+        end,
+        resolved_model,
+        resolved_ccy,
+        factor_set,
+        frequency,
     )
 
 
@@ -133,6 +149,7 @@ async def get_report_html(
     model: Model | None = None,
     ccy: Ccy | None = None,
     factor_set: Factors = "us",
+    frequency: Freq = "daily",
 ) -> HTMLResponse:
     """The offline HTML report for the same ticker, range, currency and factor set as the
     dashboard view, as a file download."""
@@ -140,7 +157,7 @@ async def get_report_html(
     resolved_model = model if model is not None else default_model_for_set(factor_set)
     resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
     page = await service.report_html(
-        symbol, preset, start, end, resolved_model, factor_set, resolved_ccy
+        symbol, preset, start, end, resolved_model, factor_set, resolved_ccy, frequency
     )
     return HTMLResponse(
         content=page,

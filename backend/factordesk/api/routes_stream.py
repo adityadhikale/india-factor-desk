@@ -30,7 +30,7 @@ from factordesk.api.routes_report import End, Factors, Model, Preset, Service, S
 from factordesk.api.routes_upload import _too_large  # pyright: ignore[reportPrivateUsage]
 from factordesk.api.runtime import get_runtime
 from factordesk.api.service import default_ccy_for_set, default_model_for_set
-from factordesk.data.french import FactorSet
+from factordesk.data.french import FactorSet, Frequency
 from factordesk.data.upload import MAX_UPLOAD_BYTES
 from factordesk.report.schema import (
     ApiErrorEvent,
@@ -147,6 +147,7 @@ async def stream_report(
     model: FactorModel | None = None,
     ccy: ReferenceCurrency | None = None,
     factor_set: Factors = "us",
+    frequency: Frequency = "daily",
 ) -> EventStreamResponse:
     """Progress and result of ``GET /api/report/{ticker}``, as server-sent events."""
     resolved_model = model if model is not None else default_model_for_set(factor_set)
@@ -155,7 +156,14 @@ async def stream_report(
 
     async def run() -> FactorReport:
         return await service.report(
-            check_ticker(ticker), preset, start, end, resolved_model, resolved_ccy, factor_set
+            check_ticker(ticker),
+            preset,
+            start,
+            end,
+            resolved_model,
+            resolved_ccy,
+            factor_set,
+            frequency,
         )
 
     return _stream(_events(plan, run, ticker.upper()))

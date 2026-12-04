@@ -74,7 +74,11 @@ from factordesk.analytics.sample import (
     InsufficientHistoryError,
     build_subject_sample,
 )
-from factordesk.analytics.subject import ReturnSubject, subject_from_history
+from factordesk.analytics.subject import (
+    ReturnSubject,
+    subject_from_history,
+    subject_from_history_monthly,
+)
 from factordesk.data import factors as factor_data
 from factordesk.data import french, iima
 from factordesk.data.audit import AuditReport, audit_levels
@@ -995,8 +999,12 @@ def assemble_report(
     converted: bool = False,
     audit_history: PriceHistory | None = None,
     factor_set: FactorSet = french.DEFAULT_FACTOR_SET,
+    frequency: french.Frequency = "daily",
 ) -> FactorReport:
     """Pure part of ``build_report``: everything after the data has been fetched.
+
+    ``frequency`` "monthly" builds the monthly ticker subject (one total return per complete
+    calendar month, ``subject_from_history_monthly``); ``factor_frame`` must then be monthly.
 
     ``start`` and ``end`` are the requested range (M2); None means the first return date and
     the last price date. They are reported as given, so nothing is clipped silently.
@@ -1017,7 +1025,8 @@ def assemble_report(
     if not converted:
         check_currency(ticker, security, reference_currency=reference_currency)
     history = unique_dates(history)
-    subject = subject_from_history(
+    make_subject = subject_from_history_monthly if frequency == "monthly" else subject_from_history
+    subject = make_subject(
         history,
         label=ticker,
         currency=reference_currency
@@ -1496,7 +1505,8 @@ def build_report(
             downloaded_at = (
                 _as_utc(datetime.fromisoformat(raw_dl)) if isinstance(raw_dl, str) else None
             )
-        elif resolved_model == "ff6":
+        elif resolved_model == "ff6" or frequency == "monthly":
+            # FF6 file for FF5 too on monthly data (the model keeps its own columns)
             factor_frame = french.load_ff6(frequency, now=now_utc, factor_set="us")
             status = factor_data.factor_status(now=now_utc)
             downloaded_at = _as_utc(status.last_download_at) if status is not None else None
@@ -1540,6 +1550,7 @@ def build_report(
         model=resolved_model,
         reference_currency=ref_ccy,
         factor_set=factor_set,
+        frequency=frequency,
     )
 
 

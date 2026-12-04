@@ -27,6 +27,7 @@ values, so no locks are needed.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
 from collections import OrderedDict
@@ -40,7 +41,8 @@ from fastapi import Request
 
 from factordesk import progress
 from factordesk.analytics.currency import convert_history, listing_currency
-from factordesk.analytics.subject import subject_from_fund
+from factordesk.analytics.sample import Frequency
+from factordesk.analytics.subject import subject_from_fund, subject_from_history_monthly
 from factordesk.api import ranges
 from factordesk.api.currency_ctx import CurrencyContext, clip_window
 from factordesk.api.errors import ApiException, to_api_exception
@@ -82,6 +84,7 @@ def assemble_report(
     currency: CurrencyInfo | None = None,
     audit_history: PriceHistory | None = None,
     factor_set: FactorSet = DEFAULT_FACTOR_SET,
+    frequency: Frequency = "daily",
 ) -> FactorReport:
     """``factordesk.pipeline.assemble_report``, imported on first use.
 
@@ -106,6 +109,7 @@ def assemble_report(
         converted=True,  # ``ReportService`` has converted the history and the factors
         audit_history=audit_history,
         factor_set=factor_set,
+        frequency=frequency,
     )
 
 
@@ -212,7 +216,15 @@ type PriceKey = tuple[str, date]
 type SecurityKey = tuple[str, date]
 type RangesKey = tuple[str, Vintage, date, FactorSet, ReferenceCurrency]
 type ReportKey = tuple[
-    str, date | None, date | None, Vintage, date, FactorModel, FactorSet, ReferenceCurrency
+    str,
+    date | None,
+    date | None,
+    Vintage,
+    date,
+    FactorModel,
+    FactorSet,
+    ReferenceCurrency,
+    Frequency,
 ]
 type PortfolioKey = tuple[
     str,
@@ -327,11 +339,13 @@ class ReportService:
         model: FactorModel | None = None,
         ccy: ReferenceCurrency | None = None,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
+        frequency: Frequency = "daily",
     ) -> FactorReport:
         """The report for an already validated ticker; no range and no dates means FULL.
 
         ``factor_set`` is the factor set (US by default). ``model`` and ``ccy`` (the reference
         currency of every figure) default to that set's own: never to the US ones for another set.
+        ``frequency`` "monthly" fits one total return per complete month on the monthly factors.
         """
         model = model if model is not None else default_model_for_set(factor_set)
         ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
@@ -345,7 +359,9 @@ class ReportService:
             _range_text(preset, start, end),
         )
         try:
-            return await self._report(ticker, preset, start, end, model, ccy, started, factor_set)
+            return await self._report(
+                ticker, preset, start, end, model, ccy, started, factor_set, frequency
+            )
         except Exception as exc:
             category = to_api_exception(exc, ticker).code
             logger.info("Report refused: %s, reason %s", ticker, category)
@@ -361,6 +377,7 @@ class ReportService:
         ccy: ReferenceCurrency,
         started: float,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
+        frequency: Frequency = "daily",
     ) -> FactorReport:
         validate_model_for_set(model, factor_set)
         ranges.check_request(preset, start, end)
@@ -387,7 +404,17 @@ class ReportService:
         history = await self.runtime.run(self._to_reference, ticker, history, listing, scale, ctx)
         cov = await self.runtime.run(ranges.coverage, history, base)
         first, last = ranges.resolve(preset, start, end, cov)
-        key: ReportKey = (ticker, first, last, loaded.vintage, now.date(), model, factor_set, ccy)
+        key: ReportKey = (
+            ticker,
+            first,
+            last,
+            loaded.vintage,
+            now.date(),
+            model,
+            factor_set,
+            ccy,
+            frequency,
+        )
         if key in self.reports:
             logger.info(
                 "Report cache hit: %s, model %s (%.0f ms)",
@@ -398,7 +425,10 @@ class ReportService:
 
         async def make() -> FactorReport:
             progress.step("factors")
-            frame = await self._model_frame(loaded, now, model, ctx, factor_set)
+            if frequency == "monthly":
+                frame = await self._monthly_frame(now, model, ctx, factor_set)
+            else:
+                frame = await self._model_frame(loaded, now, model, ctx, factor_set)
             inputs = await self._section_inputs(loaded.vintage, now)
             inputs = await self._with_world_benchmark(inputs, ctx, factor_set)
             inputs = await self._with_reference(inputs, ctx, loaded, now, model)
@@ -415,16 +445,23 @@ class ReportService:
                 if ticker.startswith("MF:"):
                     from factordesk.pipeline import assemble_subject_report
 
-                    nav_frame = pd.DataFrame(
-                        {"nav": history.frame["adj_close"]}, index=history.frame.index
-                    )
-                    subj = subject_from_fund(
-                        nav_frame,
-                        label=security.name if security and security.name else ticker,
-                        source=history.source,
-                        currency=ccy,
-                        findings=fund_findings,
-                    )
+                    label = security.name if security and security.name else ticker
+                    if frequency == "monthly":
+                        monthly = subject_from_history_monthly(history, label=label, currency=ccy)
+                        subj = dataclasses.replace(
+                            monthly, kind="fund", history=None, findings=fund_findings
+                        )
+                    else:
+                        nav_frame = pd.DataFrame(
+                            {"nav": history.frame["adj_close"]}, index=history.frame.index
+                        )
+                        subj = subject_from_fund(
+                            nav_frame,
+                            label=label,
+                            source=history.source,
+                            currency=ccy,
+                            findings=fund_findings,
+                        )
                     return assemble_subject_report(
                         subj,
                         frame,
@@ -453,6 +490,7 @@ class ReportService:
                     currency=rep_currency,
                     audit_history=local,
                     factor_set=factor_set,
+                    frequency=frequency,
                 )
 
             built_at = time.perf_counter()
@@ -620,10 +658,11 @@ class ReportService:
         model: FactorModel | None = None,
         factor_set: FactorSet = DEFAULT_FACTOR_SET,
         ccy: ReferenceCurrency | None = None,
+        frequency: Frequency = "daily",
     ) -> str:
         """The offline HTML report of the same (cached) report the dashboard shows for this
-        currency and factor set, from the unchanged renderer."""
-        report = await self.report(ticker, preset, start, end, model, ccy, factor_set)
+        currency, factor set and frequency, from the unchanged renderer."""
+        report = await self.report(ticker, preset, start, end, model, ccy, factor_set, frequency)
         return await self.runtime.run(render_report_html, report)
 
     # ------------------------------------------------------------------ layers
@@ -667,6 +706,17 @@ class ReportService:
             last = pd.Timestamp(str(frame.index[-1])).date()
             return LoadedFactors(Vintage(last, None), frame)
         return LoadedFactors(Vintage(status.last_date, _utc(status.last_download_at)), frame)
+
+    async def _monthly_frame(
+        self, now: datetime, model: FactorModel, ctx: CurrencyContext, factor_set: FactorSet
+    ) -> pd.DataFrame:
+        """The monthly factor frame of ``factor_set`` (the uploads' loader), in ``ctx.ref``."""
+        from factordesk.api.routes_upload import monthly_frame
+
+        frame = await self.runtime.run(monthly_frame, model, self.runtime, now, factor_set)
+        if str(frame.attrs.get("currency", "USD")).upper() != ctx.ref:
+            frame = await self.runtime.run(ctx.factors, frame)
+        return frame
 
     async def _model_frame(
         self,
