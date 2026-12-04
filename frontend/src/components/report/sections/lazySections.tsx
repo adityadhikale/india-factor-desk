@@ -3,13 +3,15 @@ import { PanelBoundary } from "../PanelBoundary";
 import type { ReportPanelProps } from "../types";
 
 /**
- * The Kalman and shrunk-beta panels load as their own chunks (dashboard spec DV7): they are large
- * and only reports with their section need them. Each renders nothing while its section is null;
+ * The Kalman, shrunk-beta, macro and energy panels load as their own chunks (dashboard spec DV7):
+ * they are large and only reports with their section need them. Each renders nothing while its section is null;
  * while its chunk loads, an empty frame with the panel's id and a fixed height holds the place. A
  * chunk that fails to load leaves a notice in the panel's place and the rest of the report on screen.
  */
 const Kalman = lazy(() => import("./KalmanPanel").then((m) => ({ default: m.KalmanPanel })));
 const Shrunk = lazy(() => import("./ShrunkBetasPanel").then((m) => ({ default: m.ShrunkBetasPanel })));
+const Macro = lazy(() => import("./MacroPanel").then((m) => ({ default: m.MacroPanel })));
+const Energy = lazy(() => import("./EnergyPanel").then((m) => ({ default: m.EnergyPanel })));
 const Regression = lazy(() => import("../RegressionDetail").then((m) => ({ default: m.RegressionDetail })));
 
 function Holder({ id }: { id: string }) {
@@ -44,6 +46,28 @@ export function LazyShrunkBetasPanel({ report }: ReportPanelProps) {
     <PanelBoundary id="shrunk" title="Adjusted for noise" question="">
       <Suspense fallback={<Holder id="shrunk" />}>
         <Shrunk report={report} />
+      </Suspense>
+    </PanelBoundary>
+  );
+}
+
+export function LazyMacroPanel({ report }: ReportPanelProps) {
+  if (report.macro == null) return null;
+  return (
+    <PanelBoundary id="macro" title="Macro sensitivities" question="">
+      <Suspense fallback={<Holder id="macro" />}>
+        <Macro report={report} />
+      </Suspense>
+    </PanelBoundary>
+  );
+}
+
+export function LazyEnergyPanel({ report }: ReportPanelProps) {
+  if (report.energy == null) return null;
+  return (
+    <PanelBoundary id="energy" title="Energy & carbon" question="">
+      <Suspense fallback={<Holder id="energy" />}>
+        <Energy report={report} />
       </Suspense>
     </PanelBoundary>
   );
