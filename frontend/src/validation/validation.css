@@ -66,10 +66,12 @@ summary:focus-visible,
   text-decoration: none;
 }
 
+/* The same mark as the dashboard's top bar (Shell): the CREST face at title size. */
 .vmark-crest {
-  font-size: var(--fs-kpi);
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-family: "Maharlika", Georgia, "Times New Roman", serif;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: 0.03em;
   line-height: 1;
   color: var(--rail-cyan);
 }
