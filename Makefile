@@ -5,10 +5,10 @@
 #   make setup              install everything and build the dashboard page
 #   make serve [PORT=8000]  start the dashboard and open it
 #   make stop  [PORT=8000]  stop the factordesk server on that port
-#   make report T=SPY       write an offline report and open it
+#   make report T=TCS.NS    write an offline report and open it
 
 PORT ?= 8000
-T ?= SPY
+T ?= RELIANCE.NS
 
 .PHONY: help setup build serve stop dev report factors refresh-factors test check e2e ci
 

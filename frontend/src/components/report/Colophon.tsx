@@ -23,7 +23,8 @@ export function Colophon({ report }: ReportPanelProps) {
       <p>
         factordesk report, schema v{report.schema_version}
         {generated ? `, generated ${generated}` : ""}. Descriptive statistics on past data; nothing here is a forecast or
-        advice.
+        advice.{" "}
+        <a href="validation">How we check these numbers</a>.
       </p>
       {credits.length > 0 ? (
         <p className="credits">

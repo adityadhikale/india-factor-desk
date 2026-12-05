@@ -1,6 +1,7 @@
 /** The factor set pieces (Sprint 4, S4-4 and S4-6): switch, header pill, top-bar chip, summary note, and the "What EUR changes" dialog. */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetOfferedFactorSets } from "../api/offeredSets";
 import type { FactorReport } from "../api/types";
 import { cloneReport, mockReport } from "../test/fixture";
 import { withSection } from "../test/sectionFixtures";
@@ -15,7 +16,48 @@ function report(patch: Record<string, unknown> = {}): FactorReport {
   return { ...withSection(cloneReport(), "performance"), ...patch } as FactorReport;
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  resetOfferedFactorSets();
+});
+
+function serverOffers(factorSets: string[]): void {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((_url: string) =>
+      Promise.resolve(
+        new Response(JSON.stringify({ status: "ok", version: "1", schema_version: "1", factor_sets: factorSets }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    ),
+  );
+}
+
+describe("FactorSetSwitch on a free host (FREE_HOST)", () => {
+  it("hides Nowcast when the server does not offer it, and keeps the other sets", async () => {
+    serverOffers(["us", "europe", "india"]);
+    render(<FactorSetSwitch factorSet="india" onSelect={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "Nowcast" })).toBeNull());
+    for (const name of ["India", "US", "Europe"]) expect(screen.getByRole("radio", { name })).toBeTruthy();
+  });
+
+  it("shows Nowcast when the server offers it", async () => {
+    serverOffers(["us", "europe", "india", "india_nowcast"]);
+    render(<FactorSetSwitch factorSet="india" onSelect={vi.fn()} />);
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(screen.getByRole("radio", { name: "Nowcast" })).toBeTruthy();
+  });
+
+  it("keeps Nowcast visible and checked when a link opened it, so the choice is never blank", async () => {
+    serverOffers(["us", "europe", "india"]);
+    render(<FactorSetSwitch factorSet="india_nowcast" onSelect={vi.fn()} />);
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect((screen.getByRole("radio", { name: "Nowcast" }) as HTMLInputElement).checked).toBe(true);
+  });
+});
 
 describe("FactorSetSwitch", () => {
   it("is a US | Europe radio group that reports the choice, with the note as a tooltip for Europe", () => {

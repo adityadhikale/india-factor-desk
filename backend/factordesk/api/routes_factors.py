@@ -36,7 +36,8 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 _PRICE_CACHE_NAME = re.compile(r"^(?P<ticker>.+)_(?P<day>\d{4}-\d{2}-\d{2})\.parquet$")
 
 
-def _package_version() -> str:
+def package_version() -> str:
+    """The installed factordesk version, or ``0+unknown`` in a source tree never installed."""
     try:
         return version("factordesk")
     except PackageNotFoundError:  # running from a source tree that was never installed
@@ -44,9 +45,14 @@ def _package_version() -> str:
 
 
 @router.get("/health")
-async def get_health() -> Health:
-    """Liveness. Reads no disk and no network."""
-    return Health(status="ok", version=_package_version(), schema_version=SCHEMA_VERSION)
+async def get_health(runtime: Annotated[Runtime, Depends(get_runtime)]) -> Health:
+    """Liveness, and the factor sets this server offers. Reads no disk and no network."""
+    return Health(
+        status="ok",
+        version=package_version(),
+        schema_version=SCHEMA_VERSION,
+        factor_sets=list(runtime.deps.offered_factor_sets),
+    )
 
 
 @router.get("/factors/status")

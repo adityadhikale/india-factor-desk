@@ -1,4 +1,4 @@
-# Contributing to factordesk
+# Contributing to India Factor Desk
 
 Thanks for helping. Bug reports, statistical review, documentation fixes and new features are all
 welcome. This page covers how to get set up and what a good pull request looks like.
@@ -16,38 +16,45 @@ welcome. This page covers how to get set up and what a good pull request looks l
 
 ## Set up
 
-factordesk works on Windows, macOS and Linux. You only need
-[uv](https://docs.astral.sh/uv/getting-started/installation/) and git.
+India Factor Desk works on Windows, macOS and Linux. You need
+[uv](https://docs.astral.sh/uv/getting-started/installation/), git and, for the dashboard page,
+Node.js 26 or later. The Python package and the command are called `factordesk`.
 
 ```bash
 git clone https://github.com/adityadhikale/india-factor-desk.git
-cd factordesk
+cd india-factor-desk
 uv sync
+uv run poe setup
 uv run factordesk --help
 ```
 
-`uv sync` is uv's install command: it installs Python 3.12 and every dependency pinned in
-`uv.lock`. The last line checks that the install works. Copy `.env.example` to `.env` only if
+`uv sync` installs Python (3.12 or later) and every dependency pinned in `uv.lock`;
+`uv run poe setup` installs the page's dependencies and builds the dashboard page. The last line
+checks that the install works. Copy `.env.example` to `.env` only if
 you need to override settings.
 
 ## Before you open a pull request
 
-All three commands must pass:
+Both commands must pass:
 
 ```bash
-uv run ruff check .
-uv run pyright
-uv run pytest
+uv run poe check   # ruff, ruff format, pyright, and the frontend's typecheck and lint
+uv run poe test    # the Python and frontend unit tests
 ```
 
-The default test run is offline and fast. Tests that call the Ken French library or Yahoo Finance
-carry the `live` marker. Run them when you change the data layer:
+`uv run poe ci` runs every gate CI runs (check, test, build, bundle size and the browser tests).
+If you change a route or the report schema, regenerate the API types with
+`uv run python -m factordesk.api.openapi_dump frontend/src/api/openapi.json` and
+`npm --prefix frontend run gen:types`; CI fails when they are out of date.
+
+The default test run is offline and fast. Tests that call a data source (IIM Ahmedabad, AMFI, NSE,
+the Ken French library, Yahoo Finance, FRED) carry the `live` marker. Run them when you change the data layer:
 
 ```bash
 uv run pytest -m live
 ```
 
-CI runs the offline suite on Windows, macOS and Linux, so avoid anything platform-specific:
+CI runs the offline suite on Windows and Linux, so avoid anything platform-specific:
 use `pathlib` for paths, open text files as UTF-8, and do not add shell scripts.
 
 ## Tests
@@ -62,15 +69,17 @@ The full list is in [CODING_STANDARDS.md](CODING_STANDARDS.md). The ones that ma
 
 - **No look-ahead.** Every result stamped at date t may use only data up to and including t. No
   negative shifts, no centred windows. New rolling or regime features need a test that proves it.
-- **Units.** Returns are decimals (0.01 is 1%), daily and simple. Alphas are annualised and
-  labelled as such.
+- **Units.** Returns are decimals (0.01 is 1%) and simple, daily unless the subject is monthly.
+  Alphas are annualised and labelled as such.
 - **Never hide data problems.** Do not drop rows or fill missing values with zero silently.
   Report what was excluded and why.
 - **Every statistic carries its sample size and date range**, and says whether it is in-sample.
 - **Pure functions with typed inputs and outputs** for analytics. The API exposes only the
   pydantic models in the schema.
-- **New statistic means three things:** the code, a test with a known answer (a synthetic dataset
-  or an algebraic identity).
+- **New statistic means three things:** the code, its schema in `report/schema.py`, and a test with
+  a known answer (a synthetic dataset or an algebraic identity).
+- **India first.** Indian tickers, funds and portfolios run in INR on the IIM Ahmedabad factors by
+  default. A change must keep India reports right, not only US ones.
 - **No data and no secrets in the repository.** `data/`, `.env` and parquet files are gitignored.
   Keep it that way.
 
@@ -94,7 +103,7 @@ Rules:
 
 - [ ] The pull request targets `main`.
 - [ ] The change is focused and the description says why it is needed.
-- [ ] `ruff`, `pyright` and `pytest` pass locally.
+- [ ] `uv run poe check` and `uv run poe test` pass locally.
 - [ ] New behaviour has tests, including the edge cases (empty input, missing data, short history).
 - [ ] Docs updated if behaviour, units or definitions changed.
 - [ ] If the change touches the report or dashboard: screenshots in light and dark at desktop
@@ -105,8 +114,9 @@ A maintainer will review; expect questions about the statistics as well as the c
 
 ## Data and terms
 
-factordesk downloads data at runtime from the Ken French Data Library and Yahoo Finance
-(through yfinance). Contributors and users are responsible for following those providers' terms.
+India Factor Desk downloads data at run time from IIM Ahmedabad, AMFI, NSE, the Ken French Data
+Library, Yahoo Finance (through yfinance), FRED, the ECB and the Swiss National Bank. Contributors
+and users are responsible for following those providers' terms.
 Do not commit downloaded data, cached files or screenshots that contain licensed data beyond what
 the terms allow.
 

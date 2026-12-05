@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Get Health
-         * @description Liveness. Reads no disk and no network.
+         * @description Liveness, and the factor sets this server offers. Reads no disk and no network.
          */
         get: operations["get_health_api_health_get"];
         put?: never;
@@ -289,6 +289,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/report/{ticker}/rows.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Rows
+         * @description The rows the report's regression is fitted on, as CSV, for the same arguments as the report.
+         *
+         *     Columns: date, the return, the risk-free rate, the excess return and one column per factor
+         *     of the model, all decimals per day (or month). OLS of the excess return on the factor columns
+         *     with an intercept reproduces the report's betas; the intercept times 252 (12 on monthly data)
+         *     is its alpha a year.
+         */
+        get: operations["get_report_rows_api_report__ticker__rows_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/report/{ticker}/html": {
         parameters: {
             query?: never;
@@ -302,6 +327,29 @@ export interface paths {
          *     dashboard view, as a file download.
          */
         get: operations["get_report_html_api_report__ticker__html_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Validation
+         * @description The validation page's checks, run on live data on the first request of each UTC day.
+         *
+         *     A check that cannot run today (a data source down) is ``unavailable`` with the reason; the
+         *     others still run.
+         */
+        get: operations["get_validation_api_validation_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1608,6 +1656,8 @@ export interface components {
             version: string;
             /** Schema Version */
             schema_version: string;
+            /** Factor Sets */
+            factor_sets: ("us" | "europe" | "india" | "india_nowcast")[];
         };
         /**
          * HoldingRow
@@ -4345,6 +4395,59 @@ export interface components {
              */
             compounded_return: number | null;
         };
+        /**
+         * ValidationCheck
+         * @description One check of the validation page (``analytics.validation``), run on live data.
+         */
+        ValidationCheck: {
+            /** Id */
+            id: string;
+            /**
+             * Group
+             * @description engine: the arithmetic against an independent library or a planted answer; reproduce: the report against its downloadable rows; reality: a broad market index against the market factor.
+             * @enum {string}
+             */
+            group: "engine" | "reproduce" | "reality";
+            /** Title */
+            title: string;
+            /**
+             * Question
+             * @description What the check asks, in one plain sentence.
+             */
+            question: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "unavailable";
+            /**
+             * Outcome
+             * @description The result in one sentence.
+             */
+            outcome: string;
+            /**
+             * Subject
+             * @description The data the check ran on; None for none.
+             */
+            subject: string | null;
+            /** Rows */
+            rows: components["schemas"]["ValidationRow"][];
+            /**
+             * Detail
+             * @description How the check works and its tolerance.
+             */
+            detail: string | null;
+            /**
+             * Report Query
+             * @description Dashboard query string of the report the check ran on (for example 't=NIFTYBEES.NS&fs=india&range=10Y'); None when it ran on no report.
+             */
+            report_query: string | null;
+            /**
+             * Rows Path
+             * @description API path of the CSV of the rows the check fitted; None when there is none.
+             */
+            rows_path: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -4357,6 +4460,48 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * ValidationReport
+         * @description The live validation page: every check, run once a day on that day's data.
+         */
+        ValidationReport: {
+            /**
+             * Generated At
+             * Format: date-time
+             * @description Timezone-aware UTC time the checks ran.
+             */
+            generated_at: string;
+            /**
+             * Version
+             * @description factordesk package version.
+             */
+            version: string;
+            /** Checks */
+            checks: components["schemas"]["ValidationCheck"][];
+            /** N Pass */
+            n_pass: number;
+            /** N Fail */
+            n_fail: number;
+            /** N Unavailable */
+            n_unavailable: number;
+        };
+        /**
+         * ValidationRow
+         * @description One line of a validation check: what was expected and what came out.
+         */
+        ValidationRow: {
+            /** Label */
+            label: string;
+            /** Expected */
+            expected: string;
+            /** Actual */
+            actual: string;
+            /**
+             * Ok
+             * @description Whether this line meets its expectation; None: shown only.
+             */
+            ok: boolean | null;
         };
         /**
          * WorldBetaSection
@@ -5094,6 +5239,95 @@ export interface operations {
             };
         };
     };
+    get_report_rows_api_report__ticker__rows_csv_get: {
+        parameters: {
+            query?: {
+                /** @description Range preset; not together with start or end. */
+                range?: ("3Y" | "5Y" | "10Y" | "FULL") | null;
+                /** @description First requested date, YYYY-MM-DD. */
+                start?: string | null;
+                /** @description Last requested date, YYYY-MM-DD. */
+                end?: string | null;
+                model?: ("ff3" | "ff5" | "ff6" | "carhart") | null;
+                ccy?: ("USD" | "EUR" | "INR") | null;
+                /** @description Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast). */
+                factor_set?: "us" | "europe" | "india" | "india_nowcast";
+                /** @description daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files. */
+                frequency?: "daily" | "monthly";
+            };
+            header?: never;
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description The range or the dates are not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No prices were returned for the ticker. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Invalid ticker, too little history, or inputs that cannot be analysed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The report could not be computed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The downloaded factor file failed validation. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A data source could not be reached or refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     get_report_html_api_report__ticker__html_get: {
         parameters: {
             query?: {
@@ -5179,6 +5413,26 @@ export interface operations {
                 };
                 content: {
                     "text/html": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_validation_api_validation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationReport"];
                 };
             };
         };

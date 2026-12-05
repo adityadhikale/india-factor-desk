@@ -11,7 +11,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
 from factordesk.api.errors import check_ticker
 from factordesk.api.service import (
@@ -132,6 +132,50 @@ async def get_report(
         resolved_ccy,
         factor_set,
         frequency,
+    )
+
+
+ROWS_CSV_FLOAT_FORMAT = "%.10g"
+"""Ten significant digits: enough to reproduce the report's figures to well below rounding."""
+
+
+@router.get(
+    "/{ticker}/rows.csv",
+    response_class=Response,
+    responses={**_ERRORS, 200: {"content": {"text/csv": {}}, "description": "The rows."}},
+)
+async def get_report_rows(
+    ticker: str,
+    service: Service,
+    preset: Preset = None,
+    start: Start = None,
+    end: End = None,
+    model: Model | None = None,
+    ccy: Ccy | None = None,
+    factor_set: Factors = "us",
+    frequency: Freq = "daily",
+) -> Response:
+    """The rows the report's regression is fitted on, as CSV, for the same arguments as the report.
+
+    Columns: date, the return, the risk-free rate, the excess return and one column per factor
+    of the model, all decimals per day (or month). OLS of the excess return on the factor columns
+    with an intercept reproduces the report's betas; the intercept times 252 (12 on monthly data)
+    is its alpha a year.
+    """
+    symbol = check_ticker(ticker)
+    resolved_model = model if model is not None else default_model_for_set(factor_set)
+    resolved_ccy = ccy if ccy is not None else default_ccy_for_set(factor_set)
+    rows = await service.regression_rows(
+        symbol, preset, start, end, resolved_model, resolved_ccy, factor_set, frequency
+    )
+    text = rows.to_csv(
+        float_format=ROWS_CSV_FLOAT_FORMAT, date_format="%Y-%m-%d", lineterminator="\n"
+    )
+    name = f"{symbol}_{factor_set}_{resolved_model}_rows.csv".replace(":", "_")
+    return Response(
+        content=text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

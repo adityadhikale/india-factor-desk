@@ -3,13 +3,14 @@ import { PanelBoundary } from "../PanelBoundary";
 import type { ReportPanelProps } from "../types";
 
 /**
- * The Kalman, shrunk-beta, macro and energy panels load as their own chunks (dashboard spec DV7):
- * they are large and only reports with their section need them. Each renders nothing while its section is null;
+ * The Kalman, shrunk-beta, alpha-strip, macro and energy panels load as their own chunks (dashboard
+ * spec DV7): they are large and only reports with their section need them. Each renders nothing while its section is null;
  * while its chunk loads, an empty frame with the panel's id and a fixed height holds the place. A
  * chunk that fails to load leaves a notice in the panel's place and the rest of the report on screen.
  */
 const Kalman = lazy(() => import("./KalmanPanel").then((m) => ({ default: m.KalmanPanel })));
 const Shrunk = lazy(() => import("./ShrunkBetasPanel").then((m) => ({ default: m.ShrunkBetasPanel })));
+const AlphaStrip = lazy(() => import("./AlphaStripPanel").then((m) => ({ default: m.AlphaStripPanel })));
 const Macro = lazy(() => import("./MacroPanel").then((m) => ({ default: m.MacroPanel })));
 const Energy = lazy(() => import("./EnergyPanel").then((m) => ({ default: m.EnergyPanel })));
 const Regression = lazy(() => import("../RegressionDetail").then((m) => ({ default: m.RegressionDetail })));
@@ -46,6 +47,17 @@ export function LazyShrunkBetasPanel({ report }: ReportPanelProps) {
     <PanelBoundary id="shrunk" title="Adjusted for noise" question="">
       <Suspense fallback={<Holder id="shrunk" />}>
         <Shrunk report={report} />
+      </Suspense>
+    </PanelBoundary>
+  );
+}
+
+export function LazyAlphaStripPanel({ report }: ReportPanelProps) {
+  if (report.alpha_strip == null) return null;
+  return (
+    <PanelBoundary id="alpha-strip" title="Alpha across models" question="">
+      <Suspense fallback={<Holder id="alpha-strip" />}>
+        <AlphaStrip report={report} />
       </Suspense>
     </PanelBoundary>
   );

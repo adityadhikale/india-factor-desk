@@ -27,8 +27,8 @@ In scope:
 
 - Reading or writing files outside the configured cache folder (path traversal through a ticker
   or any other input).
-- Code execution or crashes from a crafted download (a malformed Ken French zip or CSV, a
-  decompression bomb) or a crafted API request.
+- Code execution or crashes from a crafted download (a malformed IIM Ahmedabad, AMFI, NSE or Ken
+  French file, a decompression bomb), a crafted upload (track-record CSV) or a crafted API request.
 - Secrets in the repository, logs or generated reports.
 - Cross-site scripting in the generated HTML report or the dashboard.
 - Dependencies with a known vulnerability that affects factordesk.
@@ -36,15 +36,17 @@ In scope:
 Out of scope:
 
 - Wrong numbers or statistical disagreements. Open a normal issue with a reproducible example.
-- Outages or format changes at Ken French's Data Library or Yahoo Finance.
+- Outages or format changes at a data source (IIM Ahmedabad, AMFI, NSE, Ken French's Data Library,
+  Yahoo Finance, FRED, the ECB, the Swiss National Bank).
 - Findings that need an attacker who already controls your machine or your `.env` file.
 
 ## How factordesk handles risky inputs
 
 - Tickers are checked against a strict pattern before they reach a request or a file name.
-- Factor data is downloaded over HTTPS, read in memory only (the zip is never extracted to disk),
-  size-capped, validated against the expected columns, and written atomically. A failed download
-  keeps the previous cache.
+- Factor files (IIM Ahmedabad, Ken French) are downloaded over HTTPS, read in memory only (a zip is
+  never extracted to disk, and its decompressed size is capped), validated against the expected
+  columns and dates, and written atomically. A failed download keeps the previous cache.
+- Uploaded track records are size-capped, parsed in memory and never written to disk.
 - All text in the generated HTML report is escaped, and the report loads no external scripts,
   styles or fonts.
 - API keys (for the optional future Alpaca adapter) are read from `.env`. That file is

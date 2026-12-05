@@ -95,13 +95,20 @@ export function nowcastTip(report: ReportPanelProps["report"]): string | null {
   );
 }
 
+/** The rows download of a ticker report: `/api/report/{t}/rows.csv` with the HTML link's query; null for any other link. */
+export function rowsHref(downloadHref: string): string | null {
+  const match = /^(\/api\/report\/[^/?]+)\/html(\?.*)?$/.exec(downloadHref);
+  return match ? `${match[1]}/rows.csv${match[2] ?? ""}` : null;
+}
+
 /**
  * Page header (prototype v4a): the ticker with the company name and the type badge, the listing
- * line, "Download report" on the right, and the analysis bar (analysis period, observations,
+ * line, "Download rows (CSV)" and "Download report" on the right, and the analysis bar (analysis period, observations,
  * factor data, factor set, benchmark). It names the factor set in a pill and, in the euro view, opens
  * the "What EUR changes" panel from a link beside the pills.
  */
 export function Header({ report, downloadHref }: HeaderProps) {
+  const rows = downloadHref === null ? null : rowsHref(downloadHref);
   const d = report.data;
   const security = securityOf(report);
   const name = security.name?.trim() || null;
@@ -141,6 +148,12 @@ export function Header({ report, downloadHref }: HeaderProps) {
         ) : null}
         {downloadHref !== null ? (
           <div className="head-actions">
+            {rows !== null ? (
+              <a className="btn-outline" href={rows} download title="The exact rows this report's regression was fitted on, to check it yourself">
+                <Icon name="download" />
+                Download rows (CSV)
+              </a>
+            ) : null}
             <a className="btn-outline" href={downloadHref} download>
               <Icon name="download" />
               Download report

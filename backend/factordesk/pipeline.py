@@ -64,6 +64,7 @@ from factordesk.analytics.regression import (
     FullSampleRegression,
     exposure_size,
     is_material,
+    regression_rows,
     run_regression,
 )
 from factordesk.analytics.rolling import (
@@ -1003,6 +1004,32 @@ def _excluded_by_reason(sample: AnalysisSample) -> dict[str, int]:
 
 
 # ----------------------------------------------------------------------------- public API
+def ticker_subject(
+    history: PriceHistory, ticker: str, frequency: french.Frequency, currency: str | None
+) -> ReturnSubject:
+    """The return subject of a ticker report: daily, or one total return per complete month."""
+    make_subject = subject_from_history_monthly if frequency == "monthly" else subject_from_history
+    return make_subject(unique_dates(history), label=ticker, currency=currency)
+
+
+def report_rows(
+    subject: ReturnSubject,
+    factor_frame: pd.DataFrame,
+    model: FactorModel,
+    *,
+    start: date | None = None,
+    end: date | None = None,
+) -> pd.DataFrame:
+    """The rows the report's main regression is fitted on (``analytics.regression_rows``).
+
+    The same subject, frame, model and range as ``assemble_subject_report`` give the same rows,
+    so OLS on the table reproduces the report's betas and alpha.
+    """
+    model_frame = _model_frame(factor_frame, model)
+    sample = build_subject_sample(subject, model_frame, start, end)
+    return regression_rows(sample, model_codes(model))
+
+
 def assemble_report(
     ticker: str,
     history: PriceHistory,
@@ -1047,14 +1074,11 @@ def assemble_report(
     """
     if not converted:
         check_currency(ticker, security, reference_currency=reference_currency)
-    history = unique_dates(history)
-    make_subject = subject_from_history_monthly if frequency == "monthly" else subject_from_history
-    subject = make_subject(
+    subject = ticker_subject(
         history,
-        label=ticker,
-        currency=reference_currency
-        if converted
-        else (None if security is None else security.currency),
+        ticker,
+        frequency,
+        reference_currency if converted else (None if security is None else security.currency),
     )
     return assemble_subject_report(
         subject,

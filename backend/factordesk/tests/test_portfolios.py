@@ -451,7 +451,9 @@ def test_default_deps_wire_the_portfolio_refresh_and_the_loader(
     from factordesk.api import deps as deps_module
     from factordesk.section_hooks import shrunk as hook_module
 
-    monkeypatch.setattr(deps_module, "get_settings", lambda: SimpleNamespace(data_dir=tmp_path))
+    monkeypatch.setattr(
+        deps_module, "get_settings", lambda: SimpleNamespace(data_dir=tmp_path, free_host=False)
+    )
     deps = deps_module.default_deps()
     assert deps.refresh_portfolios is not None and deps.load_section_inputs is not None
     seen: list[Path | None] = []

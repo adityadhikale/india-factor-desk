@@ -1,12 +1,16 @@
 [project]
 name = "factordesk"
 version = "1.0.0"
-description = "Fama-French factor analysis dashboard for stocks, ETFs, fund track records and portfolios"
+description = "Fama-French factor analysis of Indian and global stocks, ETFs, mutual funds, fund track records and portfolios"
 requires-python = ">=3.12"
 license = "LicenseRef-factordesk-Noncommercial-1.0"
 authors = [{ name = "factordesk owner" }]
 keywords = [
     "fama-french",
+    "india",
+    "nse",
+    "iim-ahmedabad",
+    "mutual-funds",
     "factor-model",
     "factor-investing",
     "factor-analysis",
@@ -100,7 +104,7 @@ cmd = "factordesk serve --dev"
 [tool.poe.tasks.report]
 help = "Write an offline HTML report for a ticker and open it"
 cmd = "factordesk report ${ticker} --open"
-args = [{ name = "ticker", positional = true, required = true, help = "Yahoo Finance symbol, for example SPY" }]
+args = [{ name = "ticker", positional = true, required = true, help = "Yahoo Finance symbol, for example RELIANCE.NS" }]
 
 [tool.poe.tasks.factors]
 help = "Show the date range, age and source of the cached factor file"

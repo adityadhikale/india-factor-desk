@@ -21,11 +21,11 @@ import { ReturnPanel } from "./ReturnPanel";
 import { RiskPanel } from "./RiskPanel";
 import { RollingPanel } from "./RollingPanel";
 import { SummaryPanel } from "./SummaryPanel";
-import { AlphaStripPanel } from "./sections/AlphaStripPanel";
 import { FragilityPanel } from "./sections/FragilityPanel";
 import { GlobalExposurePanel } from "./sections/GlobalExposurePanel";
 import { HoldingsPanel } from "./sections/HoldingsPanel";
 import {
+  LazyAlphaStripPanel,
   LazyEnergyPanel,
   LazyKalmanPanel,
   LazyMacroPanel,
@@ -64,7 +64,7 @@ export const PANELS: readonly PanelEntry[] = [
   { name: "performance", position: 450, Component: PerformancePanel },
   { name: "tail_risk", position: 460, Component: TailRiskPanel },
   { name: "exposures", position: 500, Component: ExposuresPanel },
-  { name: "alpha_strip", position: 502, Component: AlphaStripPanel },
+  { name: "alpha_strip", position: 502, Component: LazyAlphaStripPanel },
   { name: "world_beta", position: 505, Component: WorldBetaPanel },
   { name: "global_exposure", position: 506, Component: GlobalExposurePanel },
   { name: "macro", position: 508, Component: LazyMacroPanel },

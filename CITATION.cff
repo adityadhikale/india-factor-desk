@@ -1,14 +1,20 @@
 cff-version: 1.2.0
-message: "If you use factordesk in your work, please cite it as below."
+message: "If you use India Factor Desk (factordesk) in your work, please cite it as below."
 type: software
-title: factordesk
+title: "India Factor Desk (factordesk)"
 version: "1.0.0"
 date-released: "2026-11-21"
-abstract: "Fama-French factor analysis of a ticker, an uploaded track record or a portfolio, on your own machine. Fits excess returns on the Ken French factors (US or Developed Europe) with Newey-West standard errors and reports betas, alpha, rolling exposures, risk and return attribution, tail risk and residual diagnostics, in USD or EUR."
+repository-code: "https://github.com/adityadhikale/india-factor-desk"
+abstract: "Fama-French factor analysis of Indian and global stocks, ETFs, Indian mutual funds, uploaded fund track records and portfolios. Fits excess returns on the IIM Ahmedabad Indian factors (market, size, value, momentum; in INR), an India nowcast that extends them to the latest NSE session, or the Kenneth R. French US and Developed Europe factors, with Newey-West standard errors and Benjamini-Hochberg significance. Reports betas, alpha, global exposure, rolling and Kalman exposures, risk and return attribution, tail risk, India and US macro sensitivities and residual diagnostics, in INR, USD or EUR. Every report can be reproduced from its downloadable regression rows, and a public validation page checks the engine against statsmodels, simulations and broad indexes."
 authors:
   - name: "factordesk owner"
 keywords:
   - Fama-French
+  - Indian equities
+  - IIM Ahmedabad
+  - NSE
+  - Indian mutual funds
+  - Carhart four-factor model
   - factor model
   - factor investing
   - asset pricing

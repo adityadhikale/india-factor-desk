@@ -24,6 +24,7 @@ from factordesk.api.routes_upload import router as upload_router
 from factordesk.api.runtime import Runtime
 from factordesk.api.service import ReportService
 from factordesk.api.static import install_static
+from factordesk.api.validation import router as validation_router
 from factordesk.report.schema import SCHEMA_VERSION
 
 
@@ -45,6 +46,7 @@ def create_app(deps: AppDeps) -> FastAPI:
     app.include_router(upload_router)  # before /api/report/{ticker}
     app.include_router(portfolio_report_router)  # before /api/report/{ticker}
     app.include_router(report_router)
+    app.include_router(validation_router)
     if deps.static_dir is not None:
         install_static(app, deps.static_dir)  # last: its catch-all must not shadow the API
     return app

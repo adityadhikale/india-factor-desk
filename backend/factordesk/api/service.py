@@ -42,10 +42,14 @@ from fastapi import Request
 from factordesk import progress
 from factordesk.analytics.currency import convert_history, listing_currency
 from factordesk.analytics.sample import Frequency
-from factordesk.analytics.subject import subject_from_fund, subject_from_history_monthly
+from factordesk.analytics.subject import (
+    ReturnSubject,
+    subject_from_fund,
+    subject_from_history_monthly,
+)
 from factordesk.api import ranges
 from factordesk.api.currency_ctx import CurrencyContext, clip_window
-from factordesk.api.errors import ApiException, to_api_exception
+from factordesk.api.errors import ApiException, to_api_exception, unavailable_set
 from factordesk.api.runtime import Runtime
 from factordesk.data.factors import FactorError, FactorStatus
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
@@ -301,6 +305,43 @@ def default_ccy_for_set(factor_set: FactorSet) -> ReferenceCurrency:
     return factor_set_spec(factor_set).currency
 
 
+@dataclasses.dataclass(frozen=True)
+class _Prepared:
+    """What ``ReportService._prepare`` fetched for one report: shared by the report and its rows."""
+
+    ticker: str
+    ccy: ReferenceCurrency
+    now: datetime
+    loaded: LoadedFactors
+    base: pd.DataFrame
+    history: PriceHistory
+    """Prices (or NAVs) converted to the reference currency."""
+    local: PriceHistory
+    """The prices as the exchange lists them, for the audit."""
+    security: Security | None
+    fund_findings: tuple[Any, ...]
+    ctx: CurrencyContext
+    first: date | None
+    last: date | None
+
+
+def _fund_subject(prep: _Prepared, frequency: Frequency) -> ReturnSubject:
+    """The return subject of an AMFI fund report: daily NAV returns or monthly total returns."""
+    security, history = prep.security, prep.history
+    label = security.name if security and security.name else prep.ticker
+    if frequency == "monthly":
+        monthly = subject_from_history_monthly(history, label=label, currency=prep.ccy)
+        return dataclasses.replace(monthly, kind="fund", history=None, findings=prep.fund_findings)
+    nav_frame = pd.DataFrame({"nav": history.frame["adj_close"]}, index=history.frame.index)
+    return subject_from_fund(
+        nav_frame,
+        label=label,
+        source=history.source,
+        currency=prep.ccy,
+        findings=prep.fund_findings,
+    )
+
+
 class ReportService:
     """Builds reports, range options and HTML downloads from the injected collaborators."""
 
@@ -380,30 +421,10 @@ class ReportService:
         frequency: Frequency = "daily",
     ) -> FactorReport:
         validate_model_for_set(model, factor_set)
-        ranges.check_request(preset, start, end)
-        now = self._now()
-        loaded = await self._factors_shown()
-        cold = not ticker.startswith("MF:") and (ticker, now.date()) not in self.prices
-        if cold:  # a warm run may still end in a cache hit, which reports no steps
-            progress.step("prices")
-        base = await self._set_frame(loaded, now, factor_set)
-        fund_findings: tuple[Any, ...] = ()
-        if ticker.startswith("MF:"):
-            history, security, fund_findings = await self._fund_history(ticker[3:], now)
-            listing, scale = "INR", 1.0
-        else:
-            # A known unsupported currency is refused before the download; a missing currency
-            # only after the prices, so an unknown symbol fails as "no prices" (404).
-            security = await self._security(ticker, now.date())
-            history = await self._history(ticker, now.date())
-            listing, scale = listing_currency(ticker, security)
-        ctx = CurrencyContext(ccy, self.deps.currency)
-        local = history  # the audit reads the prices as the exchange lists them
-        if cold and ccy != "USD":
-            progress.step("fx")
-        history = await self.runtime.run(self._to_reference, ticker, history, listing, scale, ctx)
-        cov = await self.runtime.run(ranges.coverage, history, base)
-        first, last = ranges.resolve(preset, start, end, cov)
+        prep = await self._prepare(ticker, preset, start, end, ccy, factor_set)
+        now, loaded, base, ctx = prep.now, prep.loaded, prep.base, prep.ctx
+        history, local, security = prep.history, prep.local, prep.security
+        first, last = prep.first, prep.last
         key: ReportKey = (
             ticker,
             first,
@@ -445,23 +466,7 @@ class ReportService:
                 if ticker.startswith("MF:"):
                     from factordesk.pipeline import assemble_subject_report
 
-                    label = security.name if security and security.name else ticker
-                    if frequency == "monthly":
-                        monthly = subject_from_history_monthly(history, label=label, currency=ccy)
-                        subj = dataclasses.replace(
-                            monthly, kind="fund", history=None, findings=fund_findings
-                        )
-                    else:
-                        nav_frame = pd.DataFrame(
-                            {"nav": history.frame["adj_close"]}, index=history.frame.index
-                        )
-                        subj = subject_from_fund(
-                            nav_frame,
-                            label=label,
-                            source=history.source,
-                            currency=ccy,
-                            findings=fund_findings,
-                        )
+                    subj = _fund_subject(prep, frequency)
                     return assemble_subject_report(
                         subj,
                         frame,
@@ -505,6 +510,40 @@ class ReportService:
             return report
 
         return await self.reports.get(key, make)
+
+    async def regression_rows(
+        self,
+        ticker: str,
+        preset: RangePreset | None,
+        start: date | None,
+        end: date | None,
+        model: FactorModel,
+        ccy: ReferenceCurrency,
+        factor_set: FactorSet = DEFAULT_FACTOR_SET,
+        frequency: Frequency = "daily",
+    ) -> pd.DataFrame:
+        """The rows the report of the same arguments fits its main regression on.
+
+        Same prices, conversion, factor frame and range as ``report``, through the same
+        ``_prepare``; ``pipeline.report_rows`` then picks the fitted rows as the report does.
+        """
+        from factordesk.pipeline import report_rows, ticker_subject
+
+        validate_model_for_set(model, factor_set)
+        prep = await self._prepare(ticker, preset, start, end, ccy, factor_set)
+        if frequency == "monthly":
+            frame = await self._monthly_frame(prep.now, model, prep.ctx, factor_set)
+        else:
+            frame = await self._model_frame(prep.loaded, prep.now, model, prep.ctx, factor_set)
+
+        def build() -> pd.DataFrame:
+            if ticker.startswith("MF:"):
+                subject = _fund_subject(prep, frequency)
+            else:
+                subject = ticker_subject(prep.history, ticker, frequency, ccy)
+            return report_rows(subject, frame, model, start=prep.first, end=prep.last)
+
+        return await self.runtime.run(build)
 
     async def portfolio_report(
         self,
@@ -671,6 +710,59 @@ class ReportService:
 
     # ------------------------------------------------------------------ layers
 
+    async def _prepare(
+        self,
+        ticker: str,
+        preset: RangePreset | None,
+        start: date | None,
+        end: date | None,
+        ccy: ReferenceCurrency,
+        factor_set: FactorSet,
+    ) -> _Prepared:
+        """Prices (or NAVs) in the reference currency and the resolved range of a report."""
+        ranges.check_request(preset, start, end)
+        now = self._now()
+        loaded = await self._factors_shown()
+        cold = not ticker.startswith("MF:") and (ticker, now.date()) not in self.prices
+        if cold:  # a warm run may still end in a cache hit, which reports no steps
+            progress.step("prices")
+        base = await self._set_frame(loaded, now, factor_set)
+        fund_findings: tuple[Any, ...] = ()
+        if ticker.startswith("MF:"):
+            history, security, fund_findings = await self._fund_history(ticker[3:], now)
+            listing, scale = "INR", 1.0
+        else:
+            # A known unsupported currency is refused before the download; a missing currency
+            # only after the prices, so an unknown symbol fails as "no prices" (404).
+            security = await self._security(ticker, now.date())
+            history = await self._history(ticker, now.date())
+            listing, scale = listing_currency(ticker, security)
+        ctx = CurrencyContext(ccy, self.deps.currency)
+        local = history  # the audit reads the prices as the exchange lists them
+        if cold and ccy != "USD":
+            progress.step("fx")
+        history = await self.runtime.run(self._to_reference, ticker, history, listing, scale, ctx)
+        cov = await self.runtime.run(ranges.coverage, history, base)
+        first, last = ranges.resolve(preset, start, end, cov)
+        return _Prepared(
+            ticker=ticker,
+            ccy=ccy,
+            now=now,
+            loaded=loaded,
+            base=base,
+            history=history,
+            local=local,
+            security=security,
+            fund_findings=fund_findings,
+            ctx=ctx,
+            first=first,
+            last=last,
+        )
+
+    def now(self) -> datetime:
+        """The injected clock, in UTC."""
+        return self._now()
+
     def _now(self) -> datetime:
         now = self.deps.now()
         if now.utcoffset() is None:
@@ -816,12 +908,7 @@ class ReportService:
         loaders = self.deps.load_set_frame or {}
         loader = loaders.get(factor_set)
         if loader is None:
-            spec = factor_set_spec(factor_set)
-            raise ApiException(
-                "network",
-                f"The {spec.long_label} factor set is not available on this server.",
-                "Use the US factor set.",
-            )
+            raise unavailable_set(factor_set)
 
         async def make() -> pd.DataFrame:
             return await self.runtime.run(loader, now)

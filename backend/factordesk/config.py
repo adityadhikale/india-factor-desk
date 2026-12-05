@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     price_max_attempts: int = Field(default=3, ge=1, le=6)  # tries per ticker
     price_breaker_threshold: int = Field(default=3, ge=1, le=20)  # rate limits in a row
 
+    free_host: bool = False
+    """Run within a free host's memory (about 512 MB, e.g. Render's free plan): the India
+    nowcast is not offered (its build needs more memory than that) and fewer reports are kept
+    in memory. Set ``FREE_HOST=true``; see docs/hosting.md."""
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
