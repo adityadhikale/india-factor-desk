@@ -296,6 +296,12 @@ export function ValidationPage() {
               but only roughly for value (see the fit scores in each nowcast report).
             </li>
             <li>
+              India reports use four factors (the Carhart model: market, size, value and momentum), not the Fama-French
+              five, because IIM Ahmedabad does not publish profitability (RMW) or investment (CMA) factors for India.
+              Building them would need decades of balance sheets for every listed company, which no free source has, so
+              we use only published factors. US and European reports use all five.
+            </li>
+            <li>
               A factor report describes how past returns moved with published factors. It does not forecast, and past
               exposures can change.
             </li>
