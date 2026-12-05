@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from datetime import date
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Query
 
@@ -36,12 +37,24 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 _PRICE_CACHE_NAME = re.compile(r"^(?P<ticker>.+)_(?P<day>\d{4}-\d{2}-\d{2})\.parquet$")
 
 
-def package_version() -> str:
-    """The installed factordesk version, or ``0+unknown`` in a source tree never installed."""
+PYPROJECT = Path(__file__).resolve().parents[3] / "pyproject.toml"
+"""The repository's ``pyproject.toml``; the Docker image has it at ``/app`` beside ``backend``."""
+
+
+def package_version(pyproject: Path = PYPROJECT) -> str:
+    """The installed factordesk version; else the version in ``pyproject.toml`` (a source tree,
+    or the Docker image, which installs the dependencies only); else ``0+unknown``."""
     try:
         return version("factordesk")
-    except PackageNotFoundError:  # running from a source tree that was never installed
+    except PackageNotFoundError:
+        pass
+    try:
+        data: dict[str, object] = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
         return "0+unknown"
+    project = data.get("project")
+    found = cast(dict[str, object], project).get("version") if isinstance(project, dict) else None
+    return found if isinstance(found, str) and found else "0+unknown"
 
 
 @router.get("/health")

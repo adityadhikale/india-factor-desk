@@ -156,6 +156,9 @@ def test_pence_are_divided_by_one_hundred() -> None:
         with pytest.raises(UnsupportedCurrencyError, match="no quote currency"):
             listing_currency("SAP.DE", security)
     assert listing_currency("BRK.B", None) == ("USD", 1.0)  # a US class share
+    # An index with no currency is never taken for USD (the Nifty 500 is in rupees)
+    with pytest.raises(UnsupportedCurrencyError, match="is an index"):
+        listing_currency("^CRSLDX", None)
     idx = pd.bdate_range("2023-01-02", periods=3, name="date")
     frame = pd.DataFrame({"close": 250.0, "adj_close": 250.0, "dividends": 0.0}, index=idx)
     history = PriceHistory("X.L", frame, datetime(2023, 2, 1, tzinfo=UTC), "test")

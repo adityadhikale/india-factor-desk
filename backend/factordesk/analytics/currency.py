@@ -198,7 +198,7 @@ def listing_currency(ticker: str, security: Security | None) -> tuple[str, float
 
     Pence quotes (``GBp``, ``GBX``) are pounds at a scale of 0.01. A currency outside
     ``fx.CURRENCIES`` raises ``UnsupportedCurrencyError``, and so does a ticker with an exchange
-    suffix (``SAP.DE``) and no currency: it is never taken for USD.
+    suffix (``SAP.DE``) or an index (``^CRSLDX``) and no currency: it is never taken for USD.
     """
     raw = None if security is None or security.currency is None else security.currency.strip()
     if not raw:
@@ -209,6 +209,15 @@ def listing_currency(ticker: str, security: Security | None) -> tuple[str, float
                 detail=(
                     f"{ticker} is listed outside the US and Yahoo gave no quote currency, so "
                     "factordesk cannot tell what to convert it from."
+                ),
+            )
+        if ticker.startswith("^"):
+            raise UnsupportedCurrencyError(
+                ticker,
+                "an unknown currency",
+                detail=(
+                    f"{ticker} is an index and Yahoo gave no quote currency, so factordesk "
+                    "cannot tell what to convert it from."
                 ),
             )
         return "USD", 1.0

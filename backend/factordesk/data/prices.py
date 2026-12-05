@@ -520,16 +520,56 @@ def normalize_frame(
     return frame, duplicates, realigned
 
 
+CHART_INFO_KEYS: dict[str, str] = {
+    "currency": "currency",
+    "longName": "longName",
+    "shortName": "shortName",
+    "fullExchangeName": "fullExchangeName",
+    "exchange": "exchangeName",
+    "quoteType": "instrumentType",
+}
+"""Quote-summary field -> the chart metadata field that carries the same value."""
+
+
+def info_with_chart(
+    info: Mapping[str, object] | None, chart: Mapping[str, object]
+) -> dict[str, object]:
+    """``info`` with each missing field of ``CHART_INFO_KEYS`` filled from the chart metadata.
+
+    Yahoo's quote summary often fails from datacenter addresses (free hosts) while its chart
+    endpoint, which the prices come from, still answers and names the quote currency. Without the
+    fallback a listing has no currency and could be taken for USD.
+    """
+    merged: dict[str, object] = dict(info or {})
+    for key, chart_key in CHART_INFO_KEYS.items():
+        if _clean(merged.get(key)) is None and _clean(chart.get(chart_key)) is not None:
+            merged[key] = chart[chart_key]
+    return merged
+
+
 def _download_info(ticker: str) -> Mapping[str, object]:
-    """Yahoo's quote summary for one ticker (one request; yfinance 1.8.0 ``Ticker.get_info``).
+    """Yahoo's quote summary for one ticker (yfinance 1.8.0 ``Ticker.get_info``), completed from
+    the chart metadata (``get_history_metadata``) when it fails or names no currency.
 
     ``fast_info`` is cheaper but has no company name; ``get_info`` has ``longName``,
-    ``shortName``, ``currency``, ``exchange``, ``fullExchangeName`` and ``quoteType``.
+    ``shortName``, ``currency``, ``exchange``, ``fullExchangeName`` and ``quoteType``. A failure
+    of the chart read is raised, so the caller's retry rules see it.
     """
     import yfinance as yf  # pyright: ignore[reportMissingTypeStubs]
 
-    info = cast(object, yf.Ticker(ticker).get_info())  # pyright: ignore[reportUnknownMemberType]
-    return cast(Mapping[str, object], info) if isinstance(info, Mapping) else {}
+    handle = yf.Ticker(ticker)
+    try:
+        raw = cast(object, handle.get_info())  # pyright: ignore[reportUnknownMemberType]
+    except Exception:
+        logger.info("%s: quote summary failed; using the chart metadata", ticker)
+        raw = None
+    info = cast(Mapping[str, object], raw) if isinstance(raw, Mapping) else None
+    if info is not None and _clean(info.get("currency")) is not None:
+        return info
+    chart = cast(object, handle.get_history_metadata())  # pyright: ignore[reportUnknownMemberType]
+    return info_with_chart(
+        info, cast(Mapping[str, object], chart) if isinstance(chart, Mapping) else {}
+    )
 
 
 def _clean(value: object) -> str | None:
