@@ -63,3 +63,8 @@ export type EnergyRow = Schemas["EnergyRow"];
 /** Canonical factor names and order: the five of FF5 (backend FACTOR_NAMES), then Mom, the sixth factor of FF6. */
 export const FACTOR_NAMES = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom"] as const;
 export type FactorName = (typeof FACTOR_NAMES)[number];
+
+/** The public validation page (`GET /api/validation`). */
+export type ValidationReport = Schemas["ValidationReport"];
+export type ValidationCheck = Schemas["ValidationCheck"];
+export type ValidationRow = Schemas["ValidationRow"];

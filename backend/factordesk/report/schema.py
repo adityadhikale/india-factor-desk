@@ -812,6 +812,56 @@ ErrorCode = Literal[
 malformed request parameter."""
 
 
+ValidationStatus = Literal["pass", "fail", "unavailable"]
+
+
+class ValidationRow(FrozenModel):
+    """One line of a validation check: what was expected and what came out."""
+
+    label: str
+    expected: str
+    actual: str
+    ok: bool | None = Field(
+        description="Whether this line meets its expectation; None: shown only."
+    )
+
+
+class ValidationCheck(FrozenModel):
+    """One check of the validation page (``analytics.validation``), run on live data."""
+
+    id: str
+    group: Literal["engine", "reproduce", "reality"] = Field(
+        description="engine: the arithmetic against an independent library or a planted answer; "
+        "reproduce: the report against its downloadable rows; reality: a broad market index "
+        "against the market factor."
+    )
+    title: str
+    question: str = Field(description="What the check asks, in one plain sentence.")
+    status: ValidationStatus
+    outcome: str = Field(description="The result in one sentence.")
+    subject: str | None = Field(description="The data the check ran on; None for none.")
+    rows: list[ValidationRow]
+    detail: str | None = Field(description="How the check works and its tolerance.")
+    report_query: str | None = Field(
+        description="Dashboard query string of the report the check ran on (for example "
+        "'t=NIFTYBEES.NS&fs=india&range=10Y'); None when it ran on no report."
+    )
+    rows_path: str | None = Field(
+        description="API path of the CSV of the rows the check fitted; None when there is none."
+    )
+
+
+class ValidationReport(FrozenModel):
+    """The live validation page: every check, run once a day on that day's data."""
+
+    generated_at: datetime = Field(description="Timezone-aware UTC time the checks ran.")
+    version: str = Field(description="factordesk package version.")
+    checks: list[ValidationCheck]
+    n_pass: int = Field(ge=0)
+    n_fail: int = Field(ge=0)
+    n_unavailable: int = Field(ge=0)
+
+
 class Health(FrozenModel):
     """Liveness answer; reads no disk and no network."""
 

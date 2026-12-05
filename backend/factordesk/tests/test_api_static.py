@@ -199,3 +199,20 @@ def test_index_removed_after_start_is_404(tmp_path: Path, dist: Path) -> None:
         response = cast(ApiClient, test_client).get("/")
         assert response.status_code == 404
         assert ApiError.model_validate(response.json()).code == "not_found"
+
+
+VALIDATION = "<!doctype html><title>validation</title>"
+
+
+@pytest.mark.parametrize("path", ["/validation", "/validation/"])
+def test_validation_serves_its_own_page(client: ApiClient, dist: Path, path: str) -> None:
+    (dist / "validation.html").write_text(VALIDATION, encoding="utf-8")
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.text == VALIDATION
+    _assert_page_headers(dict(response.headers))
+    assert client.get("/?t=SPY").text == INDEX  # every other page is still the dashboard
+
+
+def test_validation_falls_back_to_the_dashboard_without_its_page(client: ApiClient) -> None:
+    assert client.get("/validation").text == INDEX

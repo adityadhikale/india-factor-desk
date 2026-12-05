@@ -25,6 +25,11 @@ export default defineConfig({
     // the default 500 kB warning does not apply to them. The initial JS has its own budget: `npm run size`.
     chunkSizeWarningLimit: 600,
     rolldownOptions: {
+      // Two pages: the dashboard and the public validation page (/validation).
+      input: {
+        main: fileURLToPath(new URL("index.html", import.meta.url)),
+        validation: fileURLToPath(new URL("validation.html", import.meta.url)),
+      },
       output: {
         codeSplitting: {
           groups: [

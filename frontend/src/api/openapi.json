@@ -1287,6 +1287,233 @@
         }
       }
     },
+    "/api/report/{ticker}/rows.csv": {
+      "get": {
+        "summary": "Get Report Rows",
+        "description": "The rows the report's regression is fitted on, as CSV, for the same arguments as the report.\n\nColumns: date, the return, the risk-free rate, the excess return and one column per factor\nof the model, all decimals per day (or month). OLS of the excess return on the factor columns\nwith an intercept reproduces the report's betas; the intercept times 252 (12 on monthly data)\nis its alpha a year.",
+        "operationId": "get_report_rows_api_report__ticker__rows_csv_get",
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticker"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "3Y",
+                    "5Y",
+                    "10Y",
+                    "FULL"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Range preset; not together with start or end.",
+              "title": "Range"
+            },
+            "description": "Range preset; not together with start or end."
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First requested date, YYYY-MM-DD.",
+              "title": "Start"
+            },
+            "description": "First requested date, YYYY-MM-DD."
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last requested date, YYYY-MM-DD.",
+              "title": "End"
+            },
+            "description": "Last requested date, YYYY-MM-DD."
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ff3",
+                    "ff5",
+                    "ff6",
+                    "carhart"
+                  ],
+                  "type": "string",
+                  "description": "Factor model: ff5 or ff6 (US, Europe), ff3 or carhart (India); default: the factor set's default model."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "name": "ccy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "INR"
+                  ],
+                  "type": "string",
+                  "description": "Reference currency of every figure: USD, EUR or INR; default: the factor set's currency."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ccy"
+            }
+          },
+          {
+            "name": "factor_set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "us",
+                "europe",
+                "india",
+                "india_nowcast"
+              ],
+              "type": "string",
+              "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast).",
+              "default": "us",
+              "title": "Factor Set"
+            },
+            "description": "Factor set: us (default), europe (Developed Europe, in US dollars), india (IIMA, in rupees) or india_nowcast (IIMA extended by the nowcast)."
+          },
+          {
+            "name": "frequency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "daily",
+                "monthly"
+              ],
+              "type": "string",
+              "description": "daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files.",
+              "default": "daily",
+              "title": "Frequency"
+            },
+            "description": "daily (default) or monthly: one total return per complete calendar month, fitted on the monthly factor files."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rows.",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "400": {
+            "description": "The range or the dates are not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No prices were returned for the ticker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid ticker, too little history, or inputs that cannot be analysed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The report could not be computed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The downloaded factor file failed validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A data source could not be reached or refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/report/{ticker}/html": {
       "get": {
         "summary": "Get Report Html",
@@ -1511,6 +1738,25 @@
               "text/html": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/validation": {
+      "get": {
+        "summary": "Get Validation",
+        "description": "The validation page's checks, run on live data once a day (see ``analytics.validation``).\n\nA check that cannot run today (a data source down) is ``unavailable`` with the reason; the\nothers still run.",
+        "operationId": "get_validation_api_validation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationReport"
                 }
               }
             }
@@ -10909,6 +11155,119 @@
         "title": "UncoveredTail",
         "description": "Price dates after the last factor date (M2 step 6). Never part of any statistic."
       },
+      "ValidationCheck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "engine",
+              "reproduce",
+              "reality"
+            ],
+            "title": "Group",
+            "description": "engine: the arithmetic against an independent library or a planted answer; reproduce: the report against its downloadable rows; reality: a broad market index against the market factor."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "What the check asks, in one plain sentence."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "description": "The result in one sentence."
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject",
+            "description": "The data the check ran on; None for none."
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "How the check works and its tolerance."
+          },
+          "report_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Query",
+            "description": "Dashboard query string of the report the check ran on (for example 't=NIFTYBEES.NS&fs=india&range=10Y'); None when it ran on no report."
+          },
+          "rows_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows Path",
+            "description": "API path of the CSV of the rows the check fitted; None when there is none."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "group",
+          "title",
+          "question",
+          "status",
+          "outcome",
+          "subject",
+          "rows",
+          "detail",
+          "report_query",
+          "rows_path"
+        ],
+        "title": "ValidationCheck",
+        "description": "One check of the validation page (``analytics.validation``), run on live data."
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -10948,6 +11307,93 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValidationReport": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At",
+            "description": "Timezone-aware UTC time the checks ran."
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "factordesk package version."
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "n_pass": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Pass"
+          },
+          "n_fail": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Fail"
+          },
+          "n_unavailable": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Unavailable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generated_at",
+          "version",
+          "checks",
+          "n_pass",
+          "n_fail",
+          "n_unavailable"
+        ],
+        "title": "ValidationReport",
+        "description": "The live validation page: every check, run once a day on that day's data."
+      },
+      "ValidationRow": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "expected": {
+            "type": "string",
+            "title": "Expected"
+          },
+          "actual": {
+            "type": "string",
+            "title": "Actual"
+          },
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok",
+            "description": "Whether this line meets its expectation; None: shown only."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "expected",
+          "actual",
+          "ok"
+        ],
+        "title": "ValidationRow",
+        "description": "One line of a validation check: what was expected and what came out."
       },
       "WorldBetaSection": {
         "properties": {

@@ -477,6 +477,54 @@ def check_codes(codes: Sequence[str]) -> tuple[str, ...]:
     return out
 
 
+RF_COLUMN = "RF"
+"""Column of the risk-free rate in ``regression_rows``."""
+EXCESS_COLUMN = "Excess return"
+"""Column of the subject's return minus the risk-free rate in ``regression_rows``."""
+RETURN_COLUMN = "Return"
+"""Column of the subject's total return in ``regression_rows``."""
+
+
+def regression_design(
+    sample: AnalysisSample, codes: Sequence[str]
+) -> tuple[pd.DatetimeIndex, FloatArray, FloatArray]:
+    """The dates, ``y`` and factor matrix of the full-sample fit on ``codes``.
+
+    The one place that picks the fitted rows (``sample.complete_rows``): ``run_regression`` fits
+    exactly these, and ``regression_rows`` writes exactly these, so a downloaded file always
+    reproduces the report.
+    """
+    codes = check_codes(codes)
+    rows = sample.complete_rows(codes)
+    y = sample.xret.to_numpy(dtype=np.float64)[rows]
+    f = sample.factor_columns(codes).to_numpy(dtype=np.float64)[rows]
+    return pd.DatetimeIndex(sample.xret.index[rows]), y, f
+
+
+def regression_rows(sample: AnalysisSample, codes: Sequence[str]) -> pd.DataFrame:
+    """The rows of the full-sample fit as a table: the subject's return, the risk-free rate, the
+    excess return (the fitted ``y``), then one column per factor of ``codes`` by display name.
+
+    Decimals per period (day or month), indexed by date. Regressing ``Excess return`` on the
+    factor columns by OLS with an intercept gives the report's betas and alpha per period.
+    """
+    codes = check_codes(codes)
+    index, y, f = regression_design(sample, codes)
+    rows = sample.complete_rows(codes)
+    table = pd.DataFrame(
+        {
+            RETURN_COLUMN: sample.ret.to_numpy(dtype=np.float64)[rows],
+            RF_COLUMN: sample.rf.to_numpy(dtype=np.float64)[rows],
+            EXCESS_COLUMN: y,
+        },
+        index=index,
+    )
+    for j, code in enumerate(codes):
+        table[DISPLAY_NAMES[code]] = f[:, j]
+    table.index.name = "date"
+    return table
+
+
 def run_regression(
     sample: AnalysisSample,
     periods: int | None = None,
@@ -501,8 +549,7 @@ def run_regression(
     periods = resolve_periods(sample, periods)
     codes = check_codes(codes)
     rows = sample.complete_rows(codes)
-    y = sample.xret.to_numpy(dtype=np.float64)[rows]
-    f = sample.factor_columns(codes).to_numpy(dtype=np.float64)[rows]
+    _, y, f = regression_design(sample, codes)
     last_row = int(np.flatnonzero(rows)[-1]) if rows.any() else len(rows) - 1
     names = tuple(DISPLAY_NAMES[c] for c in codes)
     fit = ols_hac(y, f, names=names, small_sample=small_sample)

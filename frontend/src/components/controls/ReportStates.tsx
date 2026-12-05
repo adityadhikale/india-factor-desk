@@ -44,6 +44,10 @@ export function Landing({ recent, onPick }: { recent: string[]; onPick: (ticker:
             Factor attribution &amp; risk, <span className="accent">built for CREST.</span>
           </h1>
           <p className="coverage lead">Type a ticker and press Factor it, for example RELIANCE.NS, MF:120505, or SPY.</p>
+          <p className="coverage">
+            Every report can be reproduced from its downloadable rows, and the numbers are checked daily on live data.{" "}
+            <a href="validation">See how we check the numbers</a>.
+          </p>
         </header>
 
         <section aria-labelledby="landing-picks">

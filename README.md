@@ -26,6 +26,7 @@ recommended; see [Configuration](#configuration).
 | Measure risk | Volatility, Sharpe ratio, max drawdown, VaR and CVaR, with risk attribution by factor |
 | See macro sensitivities | India: gold, Brent, the rupee and the 10-year G-Sec. US: rates, credit, inflation, commodities, the dollar, oil, gas and carbon |
 | Check that exposures are stable | Rolling and Kalman-filter betas that use only past data |
+| Check the numbers yourself | **Download rows (CSV)** on any report: the exact rows its regression is fitted on, so any statistics package reproduces the betas and alpha. The **How we check the numbers** page (`/validation`) runs live checks every day |
 
 The tool describes the past. It does not forecast, rank or recommend anything.
 
@@ -87,6 +88,26 @@ serving the previous build, so reports open in seconds. Rebuild it on demand wit
 uv run factordesk factors refresh --set india_nowcast
 ```
 
+## How we check the numbers
+
+The dashboard links to a public page at `/validation` that answers "why trust these figures?" with
+checks anyone can repeat. They run on live data once a day (`GET /api/validation`):
+
+1. **The engine matches statsmodels.** The same rows are fitted by the tool and by statsmodels OLS
+   with Newey-West errors; betas, alpha, R² and standard errors must agree to one part in a million.
+2. **It finds a planted answer.** 400 simulated stocks with known alpha and betas: the estimates are
+   centred on the truth and the 95% confidence intervals contain it about 95% of the time.
+3. **Reports reproduce from their rows.** The figures shown in a live report are refitted from its
+   downloadable rows and must match.
+4. **Broad indexes look like the market.** The Nifty 500 on the India factors and SPY on the US
+   factors must show a market beta near 1, a high R² and almost no alpha.
+
+A check that cannot run (a data source down) says so instead of passing. The page also lists the
+data sources, the methods and the known limits. To reproduce any report yourself, press **Download
+rows (CSV)** (or call `GET /api/report/<ticker>/rows.csv` with the report's arguments) and regress
+the `Excess return` column on the factor columns with an intercept; the intercept times 252 (12 on
+monthly data) is the annual alpha.
+
 ## Quick start
 
 You need [uv](https://docs.astral.sh/uv/) (it installs Python for you). The interactive dashboard also
@@ -145,6 +166,8 @@ docker run -d -p 8000:8000 -v factordesk-data:/data --restart unless-stopped fac
 - **There is no login:** anyone who can reach the address can use the site. Uploaded track records
   are processed in memory and portfolios stay in each visitor's browser, so nothing a visitor enters
   is shown to anyone else.
+- The `/validation` page is served with the dashboard. Its checks download a few price histories
+  on the first visit of each day, and the answer is kept until midnight UTC.
 - Before opening it to the public, check that the data sources' terms (below) allow it. Heavy traffic
   can get the server rate-limited by Yahoo for a while.
 
@@ -163,7 +186,10 @@ Without Docker: `uv run factordesk serve --host 0.0.0.0 --port 8000` after `uv r
    price history with audit errors are not shown.
 3. **Analysis.** Ordinary least squares on the factor set's factors, with Newey-West errors and a
    Benjamini-Hochberg correction; then attribution, rolling and Kalman betas and tail risk.
-4. **Report.** One typed report feeds both the dashboard and the offline HTML file.
+4. **Report.** One typed report feeds both the dashboard and the offline HTML file; the rows it was
+   fitted on can be downloaded as CSV.
+5. **Validation.** The `/validation` page re-runs the checks above against statsmodels, simulated
+   data and broad indexes once a day.
 
 By default the server listens on `127.0.0.1` only (see [Hosting](#hosting) to open it up). Uploaded
 track records stay in memory and portfolios are saved in the browser. The only outgoing network

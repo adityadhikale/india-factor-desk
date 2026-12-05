@@ -1,8 +1,9 @@
 """Serve the built dashboard (``frontend/dist``) from the same origin as the API (spec DB8.1).
 
 ``/assets/*`` comes from ``dist/assets`` with a one-year immutable cache (file names carry a
-content hash). Any other GET outside ``/api`` answers ``index.html`` so a reloaded address such
-as ``/?t=SPY`` works; that response is never cached and carries the page security headers.
+content hash). ``/validation`` answers ``validation.html``, the public validation page. Any
+other GET outside ``/api`` answers ``index.html`` so a reloaded address such as ``/?t=SPY``
+works; those responses are never cached and carry the page security headers.
 ``/api/*`` never falls back: an unknown API path raises a 404 that the error handlers turn into
 an ``ApiError`` body. There is no CORS middleware; development goes through the Vite proxy.
 """
@@ -39,6 +40,9 @@ _ASSET_HEADERS = {**_BASE_HEADERS, "Cache-Control": ASSET_CACHE_CONTROL}
 
 _NOT_FOUND = "Not Found"
 
+VALIDATION_PATH = "validation"
+"""Address of the validation page (``frontend/validation.html``), without slashes."""
+
 
 def _is_api_path(path: str) -> bool:
     return path == API_PREFIX or path.startswith(API_PREFIX + "/")
@@ -68,6 +72,7 @@ def install_static(app: FastAPI, static_dir: Path) -> None:
     root = static_dir.resolve()
     assets_root = (root / "assets").resolve()
     index = root / "index.html"
+    validation = root / "validation.html"
 
     @app.api_route("/assets/{asset_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def asset(asset_path: str) -> Response:  # pyright: ignore[reportUnusedFunction]
@@ -85,6 +90,8 @@ def install_static(app: FastAPI, static_dir: Path) -> None:
     def page(page_path: str) -> Response:  # pyright: ignore[reportUnusedFunction]
         if _is_api_path("/" + page_path):
             raise HTTPException(status_code=404, detail=_NOT_FOUND)
+        if page_path.strip("/") == VALIDATION_PATH and validation.is_file():
+            return FileResponse(validation, media_type="text/html", headers=_PAGE_HEADERS)
         if not index.is_file():
             raise ApiException(
                 "not_found",
