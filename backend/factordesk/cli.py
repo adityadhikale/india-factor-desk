@@ -145,7 +145,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     rep = sub.add_parser("report", help="build the factor report for a ticker")
-    rep.add_argument("ticker", help="ticker symbol, e.g. SPY")
+    rep.add_argument("ticker", help="ticker symbol, e.g. RELIANCE.NS or SPY")
     rep.add_argument(
         "--out",
         type=Path,

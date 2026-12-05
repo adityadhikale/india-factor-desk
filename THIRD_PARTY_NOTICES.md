@@ -14,12 +14,15 @@ licence files in their own packages; the full list with versions is in `uv.lock`
 | [ZRender](https://github.com/ecomfe/zrender) | 6.1.0 | BSD-3-Clause | Baidu Inc. |
 | [React and React DOM](https://react.dev/) | 19.3.1 | MIT | Meta Platforms, Inc. and affiliates |
 | [scheduler](https://github.com/facebook/react) | 0.28.0 | MIT | Meta Platforms, Inc. and affiliates |
-| [TanStack Query](https://tanstack.com/query) | 5.108.0 | MIT | Tanner Linsley |
+| [TanStack Query](https://tanstack.com/query) | 5.108.4 | MIT | Tanner Linsley |
 | [Downshift](https://github.com/downshift-js/downshift) | 9.5.0 | MIT | PayPal |
 | [compute-scroll-into-view](https://github.com/scroll-into-view/compute-scroll-into-view) | 3.2.2 | MIT | Cody Olsen |
 | [prop-types](https://github.com/facebook/prop-types), react-is | 15.8.1, 18.3.1 | MIT | Meta Platforms, Inc. and affiliates |
 | [@babel/runtime](https://babel.dev/) | 7.29.14 | MIT | Sebastian McKenzie and other contributors |
 | [tslib](https://github.com/microsoft/tslib) | 2.9.1 | 0BSD | Microsoft Corporation |
+| [Lucide](https://lucide.dev/) (lucide-react) | 1.86.0 | ISC | Lucide Icons and Contributors |
+| [clsx](https://github.com/lukeed/clsx) | 2.1.1 | MIT | Luke Edwards |
+| [tailwind-merge](https://github.com/dcastil/tailwind-merge) | 3.7.3 | MIT | Dany Castillo |
 
 The full licence texts are in each package's folder under `frontend/node_modules/` after
 `npm --prefix frontend ci`, and at the links above.
@@ -36,7 +39,7 @@ The Apache Software Foundation (https://www.apache.org/).
 
 ## Fonts
 
-All fonts are under the [SIL Open Font License 1.1](https://openfontlicense.org/). The licence text
+These fonts are under the [SIL Open Font License 1.1](https://openfontlicense.org/). The licence text
 sits next to each font file.
 
 | Font | Where | Copyright |
