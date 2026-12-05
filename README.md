@@ -26,7 +26,7 @@ recommended; see [Configuration](#configuration).
 | Measure risk | Volatility, Sharpe ratio, max drawdown, VaR and CVaR, with risk attribution by factor |
 | See macro sensitivities | India: gold, Brent, the rupee and the 10-year G-Sec. US: rates, credit, inflation, commodities, the dollar, oil, gas and carbon |
 | Check that exposures are stable | Rolling and Kalman-filter betas that use only past data |
-| Check the numbers yourself | **Download rows (CSV)** on any report: the exact rows its regression is fitted on, so any statistics package reproduces the betas and alpha. The **How we check the numbers** page (`/validation`) runs live checks every day |
+| Check the numbers yourself | **Download rows (CSV)** on any report: the exact rows its regression is fitted on, so any statistics package reproduces the betas and alpha. The **How we check the numbers** page (`/validation`) runs live checks the first time it is opened each day |
 
 The tool describes the past. It does not forecast, rank or recommend anything.
 
@@ -91,7 +91,8 @@ uv run factordesk factors refresh --set india_nowcast
 ## How we check the numbers
 
 The dashboard links to a public page at `/validation` that answers "why trust these figures?" with
-checks anyone can repeat. They run on live data once a day (`GET /api/validation`):
+checks anyone can repeat. They run on live data the first time the page is opened each day (UTC), and
+the page shows when they last ran (`GET /api/validation`):
 
 1. **The engine matches statsmodels.** The same rows are fitted by the tool and by statsmodels OLS
    with Newey-West errors; betas, alpha, R² and standard errors must agree to one part in a million.
@@ -148,6 +149,7 @@ and fill in what you need; `.env` is ignored by git, so keys stay on your machin
 | `IIMA_RELEASE` | Optional. Pin an IIM Ahmedabad release (`YYYY-MM`); empty uses the latest. |
 | `DATA_DIR` | Optional. Where downloads are cached (default `data/`). |
 | `PRICE_*` | Optional. Pace of multi-ticker Yahoo downloads; the defaults are deliberately gentle. |
+| `FREE_HOST` | Optional. `true` on a free host with about 512 MB of memory (Render's free plan): the India nowcast is not offered and fewer reports are kept in memory. |
 
 ## Hosting
 
@@ -168,6 +170,8 @@ docker run -d -p 8000:8000 -v factordesk-data:/data --restart unless-stopped fac
   is shown to anyone else.
 - The `/validation` page is served with the dashboard. Its checks download a few price histories
   on the first visit of each day, and the answer is kept until midnight UTC.
+- **Free hosting:** Render's free plan runs the same Dockerfile with `FREE_HOST=true` (the India
+  nowcast needs more memory than its 512 MB); see [docs/hosting.md](docs/hosting.md#free-hosting-on-render).
 - Before opening it to the public, check that the data sources' terms (below) allow it. Heavy traffic
   can get the server rate-limited by Yahoo for a while.
 
@@ -189,7 +193,7 @@ Without Docker: `uv run factordesk serve --host 0.0.0.0 --port 8000` after `uv r
 4. **Report.** One typed report feeds both the dashboard and the offline HTML file; the rows it was
    fitted on can be downloaded as CSV.
 5. **Validation.** The `/validation` page re-runs the checks above against statsmodels, simulated
-   data and broad indexes once a day.
+   data and broad indexes the first time it is opened each day.
 
 By default the server listens on `127.0.0.1` only (see [Hosting](#hosting) to open it up). Uploaded
 track records stay in memory and portfolios are saved in the browser. The only outgoing network

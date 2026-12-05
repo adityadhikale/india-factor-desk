@@ -49,7 +49,7 @@ from factordesk.analytics.subject import (
 )
 from factordesk.api import ranges
 from factordesk.api.currency_ctx import CurrencyContext, clip_window
-from factordesk.api.errors import ApiException, to_api_exception
+from factordesk.api.errors import ApiException, to_api_exception, unavailable_set
 from factordesk.api.runtime import Runtime
 from factordesk.data.factors import FactorError, FactorStatus
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
@@ -908,12 +908,7 @@ class ReportService:
         loaders = self.deps.load_set_frame or {}
         loader = loaders.get(factor_set)
         if loader is None:
-            spec = factor_set_spec(factor_set)
-            raise ApiException(
-                "network",
-                f"The {spec.long_label} factor set is not available on this server.",
-                "Use the US factor set.",
-            )
+            raise unavailable_set(factor_set)
 
         async def make() -> pd.DataFrame:
             return await self.runtime.run(loader, now)

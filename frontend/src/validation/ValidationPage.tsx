@@ -198,8 +198,9 @@ export function ValidationPage() {
           <p className="veyebrow">Validation</p>
           <h1>How we check the numbers</h1>
           <p className="vlead">
-            You should not have to take a factor report on trust. This page runs a set of checks every day on live data,
-            shows the results whether they pass or fail, and tells you how to reproduce any report yourself.
+            You should not have to take a factor report on trust. This page runs its checks on live data the first time
+            it is opened each day and shows when they last ran. It shows the results whether they pass or fail, and tells
+            you how to reproduce any report yourself.
           </p>
         </header>
 

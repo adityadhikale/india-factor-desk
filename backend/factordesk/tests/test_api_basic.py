@@ -174,6 +174,7 @@ def test_health_reads_no_disk_and_no_provider(
     assert body["status"] == "ok"
     assert body["schema_version"] == SCHEMA_VERSION
     assert isinstance(body["version"], str) and body["version"]
+    assert body["factor_sets"] == ["us"]  # the test app wires no other set
     assert fake.loads == [] and provider.calls == []
 
 
@@ -550,6 +551,7 @@ def test_default_deps_wires_the_real_layer_without_touching_disk(
 ) -> None:
     class StubSettings:
         data_dir = Path("relative-data")
+        free_host = False
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(deps_module, "get_settings", lambda: StubSettings())

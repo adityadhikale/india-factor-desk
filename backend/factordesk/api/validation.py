@@ -39,7 +39,7 @@ def get_validation_service(
 async def get_validation(
     service: Annotated[Validator, Depends(get_validation_service)],
 ) -> ValidationReport:
-    """The validation page's checks, run on live data once a day (see ``analytics.validation``).
+    """The validation page's checks, run on live data on the first request of each UTC day.
 
     A check that cannot run today (a data source down) is ``unavailable`` with the reason; the
     others still run.

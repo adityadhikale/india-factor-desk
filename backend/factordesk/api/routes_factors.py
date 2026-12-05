@@ -45,9 +45,14 @@ def package_version() -> str:
 
 
 @router.get("/health")
-async def get_health() -> Health:
-    """Liveness. Reads no disk and no network."""
-    return Health(status="ok", version=package_version(), schema_version=SCHEMA_VERSION)
+async def get_health(runtime: Annotated[Runtime, Depends(get_runtime)]) -> Health:
+    """Liveness, and the factor sets this server offers. Reads no disk and no network."""
+    return Health(
+        status="ok",
+        version=package_version(),
+        schema_version=SCHEMA_VERSION,
+        factor_sets=list(runtime.deps.offered_factor_sets),
+    )
 
 
 @router.get("/factors/status")

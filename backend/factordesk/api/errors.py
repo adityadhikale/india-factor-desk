@@ -57,6 +57,21 @@ _MAX_ECHO = 120
 """Longest request text echoed back in a message."""
 
 
+def unavailable_set(factor_set: str) -> ApiException:
+    """The refusal of a factor set this server does not offer (not wired, or ``FREE_HOST``)."""
+    from factordesk.factor_sets import factor_set_spec
+
+    spec = factor_set_spec(factor_set)
+    action = (
+        "Use the India factor set (IIM Ahmedabad), which ends at the latest IIMA release."
+        if spec.region == "india"
+        else "Use the US factor set."
+    )
+    return ApiException(
+        "network", f"The {spec.long_label} factor set is not available on this server.", action
+    )
+
+
 class ApiException(Exception):
     """An error that is already in API form; handlers answer it with an ``ApiError`` body."""
 

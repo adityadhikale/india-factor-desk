@@ -489,6 +489,7 @@ def test_serve_runs_the_api_with_the_built_page(
 ) -> None:
     class StubSettings:
         data_dir = tmp_path / "cache"
+        free_host = False
 
     monkeypatch.setattr(deps_module, "get_settings", lambda: StubSettings())
     port = _free_port()
@@ -517,6 +518,7 @@ def test_serve_preloads_the_report_code_but_not_in_dev(
 ) -> None:
     class StubSettings:
         data_dir = tmp_path / "cache"
+        free_host = False
 
     monkeypatch.setattr(deps_module, "get_settings", lambda: StubSettings())
     port = _free_port()

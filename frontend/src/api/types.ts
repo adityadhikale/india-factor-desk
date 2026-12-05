@@ -66,5 +66,6 @@ export type FactorName = (typeof FACTOR_NAMES)[number];
 
 /** The public validation page (`GET /api/validation`). */
 export type ValidationReport = Schemas["ValidationReport"];
+export type Health = Schemas["Health"];
 export type ValidationCheck = Schemas["ValidationCheck"];
 export type ValidationRow = Schemas["ValidationRow"];

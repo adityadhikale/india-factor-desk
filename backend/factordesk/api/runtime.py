@@ -16,6 +16,7 @@ import anyio.to_thread
 from fastapi import Request
 
 from factordesk.api.deps import AppDeps
+from factordesk.api.errors import unavailable_set
 from factordesk.data.factors import SOURCE_URL, FactorStatus
 from factordesk.data.french import DEFAULT_FACTOR_SET, FactorSet
 from factordesk.report.schema import FactorDataStatus
@@ -84,6 +85,8 @@ class Runtime:
         the loaders replace the cache only after the new file validates.
         """
         if factor_set != "us":
+            if factor_set not in self.deps.offered_factor_sets:
+                raise unavailable_set(factor_set)
             if self.deps.refresh_set is not None:
                 await self.run(self.deps.refresh_set, factor_set, self.deps.now())
             return await self.factor_status(factor_set)

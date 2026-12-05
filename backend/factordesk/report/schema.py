@@ -868,6 +868,8 @@ class Health(FrozenModel):
     status: Literal["ok"]
     version: str
     schema_version: str
+    factor_sets: list[Literal["us", "europe", "india", "india_nowcast"]]
+    """The factor sets this server offers; a free host (``FREE_HOST``) leaves out the nowcast."""
 
 
 class FactorDataStatus(FrozenModel):

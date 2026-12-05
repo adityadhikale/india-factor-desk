@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Get Health
-         * @description Liveness. Reads no disk and no network.
+         * @description Liveness, and the factor sets this server offers. Reads no disk and no network.
          */
         get: operations["get_health_api_health_get"];
         put?: never;
@@ -344,7 +344,7 @@ export interface paths {
         };
         /**
          * Get Validation
-         * @description The validation page's checks, run on live data once a day (see ``analytics.validation``).
+         * @description The validation page's checks, run on live data on the first request of each UTC day.
          *
          *     A check that cannot run today (a data source down) is ``unavailable`` with the reason; the
          *     others still run.
@@ -1656,6 +1656,8 @@ export interface components {
             version: string;
             /** Schema Version */
             schema_version: string;
+            /** Factor Sets */
+            factor_sets: ("us" | "europe" | "india" | "india_nowcast")[];
         };
         /**
          * HoldingRow

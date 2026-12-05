@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, get_args
 
 import pandas as pd
 
@@ -38,6 +38,11 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+
+FREE_HOST_REPORT_CACHE_SIZE = 6
+"""Reports (and range answers, and portfolios) kept in memory with ``FREE_HOST``: enough for a
+few visitors at once, small enough to stay well inside a 512 MB plan."""
 
 
 def utc_now() -> datetime:
@@ -120,11 +125,20 @@ class AppDeps:
         if self.report_cache_size < 1:
             raise ValueError("report_cache_size must be at least 1")
 
+    @property
+    def offered_factor_sets(self) -> tuple[FactorSet, ...]:
+        """The factor sets this server can report on: US always, the others when wired."""
+        wired = self.load_set_frame or {}
+        return tuple(s for s in get_args(FactorSet) if s == "us" or s in wired)
+
 
 def default_deps(static_dir: Path | None = None) -> AppDeps:
     """Wire the real providers, the UTC clock and the configured data directory."""
-    data_dir = Path(get_settings().data_dir).resolve()
+    settings = get_settings()
+    data_dir = Path(settings.data_dir).resolve()
     logger.info("factordesk data directory: %s", data_dir)
+    if settings.free_host:
+        logger.info("FREE_HOST: the India nowcast is not offered and fewer reports are kept")
 
     def load_factors(refresh: bool, now: datetime) -> pd.DataFrame:
         return load_ff5_daily(refresh=refresh, data_dir=data_dir, now=now)
@@ -286,12 +300,16 @@ def default_deps(static_dir: Path | None = None) -> AppDeps:
         load_india_macro=india_macro,
         load_energy=energy,
         load_ff6=load_ff6_daily,
+        report_cache_size=FREE_HOST_REPORT_CACHE_SIZE if settings.free_host else 32,
         load_set_frame={
             "europe": load_europe_ff6_daily,
             "india": load_india_daily,
-            "india_nowcast": load_nowcast_daily,
+            # The nowcast build needs more memory than a free host has (docs/hosting.md)
+            **({} if settings.free_host else {"india_nowcast": load_nowcast_daily}),
         },
-        load_nowcast_monthly=lambda now: load_nowcast("monthly", now),
+        load_nowcast_monthly=None
+        if settings.free_host
+        else lambda now: load_nowcast("monthly", now),
         set_status=set_status_fn,
         refresh_set=refresh_set_fn,
         set_stamp=set_stamp_fn,

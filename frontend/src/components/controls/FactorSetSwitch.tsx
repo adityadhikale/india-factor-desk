@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { useOfferedFactorSets } from "../../api/offeredSets";
 import { FACTOR_SETS, FACTOR_SET_LABELS } from "../../state/factorSet";
 import type { FactorSet } from "../../state/factorSet";
 
@@ -23,6 +24,10 @@ export function FactorSetSwitch({ factorSet, onSelect }: FactorSetSwitchProps) {
   const labelId = useId();
   const noteId = useId();
   const note = NOTES[factorSet] ?? null;
+  // A free host (FREE_HOST) does not offer the nowcast; the open set always stays visible.
+  const offered = useOfferedFactorSets();
+  const nowcastOff = offered !== null && !offered.includes("india_nowcast");
+  const shown = FACTOR_SETS.filter((value) => value !== "india_nowcast" || !nowcastOff || value === factorSet);
   return (
     <>
       <div className="fs-row">
@@ -44,7 +49,7 @@ export function FactorSetSwitch({ factorSet, onSelect }: FactorSetSwitchProps) {
           aria-labelledby={labelId}
           aria-describedby={note ? noteId : undefined}
         >
-          {FACTOR_SETS.map((value) => (
+          {shown.map((value) => (
             <label key={value} className="seg-opt">
               <input type="radio" name="fs" value={value} checked={factorSet === value} onChange={() => onSelect(value)} />
               <span>{FACTOR_SET_LABELS[value]}</span>
