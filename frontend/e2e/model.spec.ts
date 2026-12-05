@@ -14,14 +14,14 @@ test("the dashboard opens on FF6 without a model control, and model=ff5 in the U
   await expect(page).not.toHaveURL(/model=/);
   await expect(page.locator("#exposures")).toContainText("Mom");
   await expect(page.locator("#kalman")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Download/ })).toHaveAttribute("href", /model=ff6/);
+  await expect(page.getByRole("link", { name: "Download report" })).toHaveAttribute("href", /model=ff6/);
 
   await page.goto("/?t=SYN&range=3Y&model=ff5&fs=us");
   await expect(strip).toBeVisible({ timeout: FIRST_REPORT_MS });
   await expect(page.getByRole("group", { name: "Factor model" })).toHaveCount(0);
   await expect(page.locator("#exposures")).not.toContainText("Mom", { timeout: FIRST_REPORT_MS });
   await expect(strip.locator("tbody tr")).toHaveCount(4);
-  await expect(page.getByRole("link", { name: /Download/ })).toHaveAttribute("href", /model=ff5/);
+  await expect(page.getByRole("link", { name: "Download report" })).toHaveAttribute("href", /model=ff5/);
 });
 
 test("an old URL with explicit range and model keeps its meaning", async ({ page }) => {
