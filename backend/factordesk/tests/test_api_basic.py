@@ -599,3 +599,25 @@ def test_openapi_dump_writes_the_document(tmp_path: Path) -> None:
 def test_openapi_is_current(parts: tuple[AppDeps, FakeFactors, StaticProvider]) -> None:
     committed = json.loads(OPENAPI_FILE.read_text(encoding="utf-8"))
     assert committed == create_app(parts[0]).openapi()
+
+
+# ------------------------------------------------------------------------ version
+
+
+def test_package_version_falls_back_to_pyproject_when_not_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Docker image installs the dependencies only, so the version comes from pyproject."""
+    from importlib.metadata import PackageNotFoundError
+
+    from factordesk.api import routes_factors
+
+    def not_installed(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(routes_factors, "version", not_installed)
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[project]\nname = "factordesk"\nversion = "9.8.7"\n', encoding="utf-8")
+    assert routes_factors.package_version(pyproject) == "9.8.7"
+    assert routes_factors.package_version(tmp_path / "missing.toml") == "0+unknown"
+    assert routes_factors.PYPROJECT.is_file()  # the repository's own file is where it looks

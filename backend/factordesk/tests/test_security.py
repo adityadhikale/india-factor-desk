@@ -8,6 +8,7 @@ the API tests use fake providers over synthetic prices. No test reads the networ
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -724,3 +725,75 @@ def test_nothing_else_in_the_static_page_changed() -> None:
         )
         == without
     )
+
+
+# ------------------------------------------------- chart metadata fallback (free hosts)
+
+NIFTY500_CHART: dict[str, object] = {
+    "currency": "INR",
+    "exchangeName": "NSI",
+    "fullExchangeName": "NSE",
+    "instrumentType": "INDEX",
+    "longName": "NIFTY 500",
+    "shortName": "NIFTY 500",
+}
+
+
+def test_chart_metadata_fills_what_the_quote_summary_left_out() -> None:
+    from factordesk.data.prices import info_with_chart
+
+    filled = security_from_info(info_with_chart(None, NIFTY500_CHART))
+    assert filled == Security(name="NIFTY 500", currency="INR", exchange="NSE", quote_type="INDEX")
+    # A value the quote summary gave is kept; only the missing fields come from the chart
+    partial = info_with_chart({"longName": "Nifty 500 Index"}, NIFTY500_CHART)
+    assert partial["longName"] == "Nifty 500 Index" and partial["currency"] == "INR"
+
+
+class FakeTicker:
+    """A stand-in for ``yfinance.Ticker`` with a quote summary that fails or has no currency."""
+
+    summary: Mapping[str, object] | Exception = {}
+    chart_reads = 0
+
+    def __init__(self, ticker: str) -> None:
+        self.ticker = ticker
+
+    def get_info(self) -> Mapping[str, object]:
+        if isinstance(FakeTicker.summary, Exception):
+            raise FakeTicker.summary
+        return FakeTicker.summary
+
+    def get_history_metadata(self) -> Mapping[str, object]:
+        FakeTicker.chart_reads += 1
+        return NIFTY500_CHART
+
+
+@pytest.mark.parametrize(
+    "summary", [httpx.HTTPError("401 Invalid Crumb"), {}, {"longName": "NIFTY 500"}]
+)
+def test_a_failed_or_currency_less_quote_summary_takes_the_chart_currency(
+    monkeypatch: pytest.MonkeyPatch, summary: Mapping[str, object] | Exception
+) -> None:
+    """As on Render: the quote summary fails from a datacenter address, the chart answers."""
+    import types
+
+    from factordesk.data import prices
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=FakeTicker))
+    monkeypatch.setattr(FakeTicker, "summary", summary)
+    found = security_from_info(prices._download_info("^CRSLDX"))  # pyright: ignore[reportPrivateUsage]
+    assert found is not None and found.currency == "INR"
+
+
+def test_a_quote_summary_with_a_currency_does_not_read_the_chart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+
+    from factordesk.data import prices
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=FakeTicker))
+    monkeypatch.setattr(FakeTicker, "summary", ZM_INFO)
+    monkeypatch.setattr(FakeTicker, "chart_reads", 0)
+    assert prices._download_info("ZM") == ZM_INFO  # pyright: ignore[reportPrivateUsage]
+    assert FakeTicker.chart_reads == 0
